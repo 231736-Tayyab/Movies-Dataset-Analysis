@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "flask-api", "runtimeExecutable": "python", "runtimeArgs": ["-m", "api.app"], "port": 5000 },
+    { "name": "angular", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "frontend", "start"], "port": 4200 }
+  ]
+}

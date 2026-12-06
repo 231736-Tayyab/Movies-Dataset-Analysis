@@ -1,7 +1,7 @@
 <main class="page-shell">
   <header class="masthead">
     <a class="brand" href="/" aria-label="MovieLens home">MovieLens<span>.</span></a>
-    <div class="model-chip">MovieLens 100K <span class="chip-divider">·</span> SVD</div>
+    <div class="model-chip">MovieLens 100K <span class="chip-divider">·</span> SVD <span class="chip-divider">·</span> ADAF-Rec</div>
   </header>
 
   <section class="hero">
@@ -152,6 +152,15 @@
         }
       </article>
     </section>
+
+    @if (isStaticDemo) {
+      <aside class="notice demo-notice">
+        <strong>ADAF-Rec.</strong> The audience-demand dashboards show only real model output, so they need the local Flask API
+        (see the README). No sample values are shown here.
+      </aside>
+    } @else {
+      <app-adaf-dashboard [users]="catalogData.users" [genres]="catalogData.genres" />
+    }
   }
 
   <footer>

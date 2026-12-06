@@ -1,0 +1,890 @@
+{
+  "protocol": {
+    "split": "per-user temporal: oldest 70% train, next 10% validation, latest 20% test",
+    "random_seed": 42,
+    "svd_params_seed": 42,
+    "kmeans_seed": 42,
+    "sizes": {
+      "train": 70771,
+      "validation": 9596,
+      "test": 19633
+    },
+    "candidates": "all movies seen in the fitting data and not yet rated by the user",
+    "relevance": "held-out rating >= 4",
+    "k": 10,
+    "weight_selection": "max validation tail coverage s.t. NDCG@10 >= 98% of SVD; w_demand + w_gap <= 0.5",
+    "exposure_note": "Exposure is simulated from generated top-K lists; MovieLens has no impression logs."
+  },
+  "leakage_checks": {
+    "train_vs_validation": {
+      "pair_overlap": 0,
+      "users_with_fit_after_heldout": 0,
+      "passed": true
+    },
+    "train_vs_test": {
+      "pair_overlap": 0,
+      "users_with_fit_after_heldout": 0,
+      "passed": true
+    },
+    "trainval_vs_test": {
+      "pair_overlap": 0,
+      "users_with_fit_after_heldout": 0,
+      "passed": true
+    },
+    "final_model_fitting_rows": 80367,
+    "final_model_contains_test_pairs": 0
+  },
+  "segmentation": {
+    "k": 3,
+    "selection": [
+      {
+        "k": 3,
+        "silhouette": 0.06541080051688955,
+        "inertia": 34574.69997436281,
+        "min_size": 242,
+        "valid": true
+      },
+      {
+        "k": 4,
+        "silhouette": 0.06205134500602173,
+        "inertia": 33266.77738575952,
+        "min_size": 203,
+        "valid": true
+      },
+      {
+        "k": 5,
+        "silhouette": 0.05660914261096138,
+        "inertia": 32436.0226446004,
+        "min_size": 134,
+        "valid": true
+      },
+      {
+        "k": 6,
+        "silhouette": 0.05443932221519769,
+        "inertia": 31769.2343330934,
+        "min_size": 115,
+        "valid": true
+      },
+      {
+        "k": 7,
+        "silhouette": 0.05775456098085831,
+        "inertia": 31033.306692090715,
+        "min_size": 69,
+        "valid": true
+      },
+      {
+        "k": 8,
+        "silhouette": 0.04667628317672074,
+        "inertia": 30466.619174719784,
+        "min_size": 50,
+        "valid": true
+      }
+    ],
+    "segments": [
+      {
+        "segment": 0,
+        "label": "Documentary-Biography-oriented audience",
+        "description": "Over-represents Documentary (1.63x usual share, affinity +0.04), Biography (1.41x usual share, affinity +0.11), History (1.34x usual share, affinity +0.10). Under-represents Horror, Action. Mean rating 3.68, median 61 ratings per user.",
+        "size": 387,
+        "share_of_users": 0.41039236479321317,
+        "mean_rating": 3.6822869503929545,
+        "median_ratings_per_user": 61.0,
+        "top_genres": [
+          "Documentary",
+          "Biography",
+          "History"
+        ]
+      },
+      {
+        "segment": 1,
+        "label": "Animation-Family-oriented audience",
+        "description": "Over-represents Animation (1.93x usual share, affinity +0.04), Family (1.56x usual share, affinity -0.01), Adventure (1.46x usual share, affinity +0.06). Under-represents Mystery, War. Mean rating 3.59, median 81 ratings per user.",
+        "size": 314,
+        "share_of_users": 0.3329798515376458,
+        "mean_rating": 3.585617514912707,
+        "median_ratings_per_user": 81.0,
+        "top_genres": [
+          "Animation",
+          "Family",
+          "Adventure"
+        ]
+      },
+      {
+        "segment": 2,
+        "label": "Mystery-Thriller-oriented audience",
+        "description": "Over-represents Mystery (1.60x usual share, affinity +0.06), Thriller (1.47x usual share, affinity +0.02), Action (1.30x usual share, affinity -0.05). Under-represents Western, Documentary. Mean rating 3.56, median 31 ratings per user.",
+        "size": 242,
+        "share_of_users": 0.256627783669141,
+        "mean_rating": 3.557682669287446,
+        "median_ratings_per_user": 31.0,
+        "top_genres": [
+          "Mystery",
+          "Thriller",
+          "Action"
+        ]
+      }
+    ]
+  },
+  "tuning": {
+    "svd_validation": {
+      "precision@10": 0.020422535211267603,
+      "recall@10": 0.035451245421840125,
+      "f1@10": 0.02212152790847228,
+      "ndcg@10": 0.03061068369151261,
+      "ranking_auc": 0.6491637027749635,
+      "catalog_coverage": 0.15619047619047619,
+      "tail_coverage": 0.07142857142857142,
+      "long_tail_share": 0.16426299045599152,
+      "avg_rec_popularity": 162.95026511134677,
+      "intra_list_diversity": 0.8334699194472966,
+      "genre_diversity": 12.761399787910923,
+      "exposure_gini": 0.968693497618206,
+      "demand_exposure_alignment": 0.315779216997045,
+      "segment_exposure_disparity": 0.49725917212117554,
+      "strong_demand_slot_share": 0.7054400381874188,
+      "hdlp_exposure_share": 0.07507953340402969,
+      "credible_underserved_recommended": 43
+    },
+    "ndcg_floor": 0.02999847001768236,
+    "selected": {
+      "svd_raw_demand": {
+        "w_demand": 0.05,
+        "w_gap": 0.0,
+        "feasible": true
+      },
+      "svd_raw_gap": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      },
+      "svd_conf_demand": {
+        "w_demand": 0.05,
+        "w_gap": 0.0,
+        "feasible": true
+      },
+      "svd_conf_gap": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      },
+      "adaf_no_confidence": {
+        "w_demand": 0.05,
+        "w_gap": 0.15,
+        "feasible": true
+      },
+      "adaf": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      }
+    },
+    "sensitivity_n_min": [
+      {
+        "n_min": 3,
+        "opportunities": 42,
+        "precision@10": 0.023004694835680753,
+        "recall@10": 0.03836563877359449,
+        "f1@10": 0.02480494631280255,
+        "ndcg@10": 0.03305752724550115,
+        "ranking_auc": 0.6520913401592828,
+        "catalog_coverage": 0.1580952380952381,
+        "tail_coverage": 0.06349206349206349,
+        "long_tail_share": 0.12279957582184517,
+        "avg_rec_popularity": 171.1014846235419,
+        "intra_list_diversity": 0.8290412227103637,
+        "genre_diversity": 12.659597030752916,
+        "exposure_gini": 0.9678296554394116,
+        "demand_exposure_alignment": 0.5728690941605641,
+        "segment_exposure_disparity": 0.40882675273228164,
+        "strong_demand_slot_share": 0.783551631943082,
+        "hdlp_exposure_share": 0.07667020148462354,
+        "credible_underserved_recommended": 53
+      },
+      {
+        "n_min": 5,
+        "opportunities": 40,
+        "precision@10": 0.022887323943661973,
+        "recall@10": 0.03821892515857101,
+        "f1@10": 0.024674534210559464,
+        "ndcg@10": 0.032987927869783225,
+        "ranking_auc": 0.6518077471767201,
+        "catalog_coverage": 0.15746031746031747,
+        "tail_coverage": 0.06349206349206349,
+        "long_tail_share": 0.12269353128313892,
+        "avg_rec_popularity": 171.1528101802757,
+        "intra_list_diversity": 0.8291528406657427,
+        "genre_diversity": 12.672322375397666,
+        "exposure_gini": 0.9678067632850241,
+        "demand_exposure_alignment": 0.5707969222046375,
+        "segment_exposure_disparity": 0.4016921545561488,
+        "strong_demand_slot_share": 0.7858791311833139,
+        "hdlp_exposure_share": 0.07815482502651114,
+        "credible_underserved_recommended": 53
+      },
+      {
+        "n_min": 10,
+        "opportunities": 33,
+        "precision@10": 0.02312206572769953,
+        "recall@10": 0.03996683491704415,
+        "f1@10": 0.02506068952629224,
+        "ndcg@10": 0.033597615216503784,
+        "ranking_auc": 0.6515310411878384,
+        "catalog_coverage": 0.1568253968253968,
+        "tail_coverage": 0.0626984126984127,
+        "long_tail_share": 0.1215270413573701,
+        "avg_rec_popularity": 171.4710498409332,
+        "intra_list_diversity": 0.8292078454255901,
+        "genre_diversity": 12.67338282078473,
+        "exposure_gini": 0.9679543503509569,
+        "demand_exposure_alignment": 0.5747761285809166,
+        "segment_exposure_disparity": 0.40818226605938124,
+        "strong_demand_slot_share": 0.7819625724780875,
+        "hdlp_exposure_share": 0.07412513255567338,
+        "credible_underserved_recommended": 47
+      },
+      {
+        "n_min": 20,
+        "opportunities": 13,
+        "precision@10": 0.022887323943661973,
+        "recall@10": 0.04064171754615213,
+        "f1@10": 0.024869813631190996,
+        "ndcg@10": 0.033575153605347074,
+        "ranking_auc": 0.6520715922493785,
+        "catalog_coverage": 0.15492063492063493,
+        "tail_coverage": 0.06031746031746032,
+        "long_tail_share": 0.12120890774125133,
+        "avg_rec_popularity": 171.74262990455992,
+        "intra_list_diversity": 0.8286593221004673,
+        "genre_diversity": 12.663838812301167,
+        "exposure_gini": 0.9684871989092562,
+        "demand_exposure_alignment": 0.57140811322369,
+        "segment_exposure_disparity": 0.5514030907207995,
+        "strong_demand_slot_share": 0.727159132691585,
+        "hdlp_exposure_share": 0.06956521739130435,
+        "credible_underserved_recommended": 41
+      }
+    ]
+  },
+  "selected_config": {
+    "k": 10,
+    "shrinkage": 5.0,
+    "min_history": 5,
+    "k_range": [
+      3,
+      9
+    ],
+    "n_min": 5,
+    "gap_threshold": 0.5,
+    "tail_fraction": 0.8,
+    "w_demand": 0.0,
+    "w_gap": 0.15,
+    "seed": 42
+  },
+  "test_results": {
+    "svd": {
+      "precision@10": 0.044850498338870434,
+      "recall@10": 0.03748202857918234,
+      "f1@10": 0.03546969805349759,
+      "ndcg@10": 0.05437502064137688,
+      "ranking_auc": 0.6968631431037433,
+      "catalog_coverage": 0.163151364764268,
+      "tail_coverage": 0.07835531419705198,
+      "long_tail_share": 0.16595970307529162,
+      "avg_rec_popularity": 172.03679745493108,
+      "intra_list_diversity": 0.8313313715858784,
+      "genre_diversity": 12.8186638388123,
+      "exposure_gini": 0.9668155588126169,
+      "demand_exposure_alignment": 0.30213222104561394,
+      "segment_exposure_disparity": 0.5768381489311721,
+      "strong_demand_slot_share": 0.7124299330639131,
+      "hdlp_exposure_share": 0.08515376458112407,
+      "credible_underserved_recommended": 53,
+      "rmse": 0.986385080386122,
+      "mae": 0.7810031428655917,
+      "rating_roc_auc": 0.7840121721069144
+    },
+    "knn": {
+      "precision@10": 0.0006644518272425251,
+      "recall@10": 0.00033256053697797746,
+      "f1@10": 0.000402694995328116,
+      "ndcg@10": 0.0005156321650984332,
+      "ranking_auc": 0.6949266947257172,
+      "catalog_coverage": 0.02791563275434243,
+      "tail_coverage": 0.031031807602792862,
+      "long_tail_share": 0.9993637327677625,
+      "avg_rec_popularity": 1.3075291622481442,
+      "intra_list_diversity": 0.8747148767208858,
+      "genre_diversity": 9.748674443266172,
+      "exposure_gini": 0.9926425351749472,
+      "demand_exposure_alignment": -0.6973990560282822,
+      "segment_exposure_disparity": 0.00036197065795374463,
+      "strong_demand_slot_share": 0.0006084532047015719,
+      "hdlp_exposure_share": 0.0003181336161187699,
+      "credible_underserved_recommended": 1,
+      "rmse": 1.0702969028752007,
+      "mae": 0.84945854322569,
+      "rating_roc_auc": 0.735037892872354
+    },
+    "svd_raw_demand": {
+      "precision@10": 0.04473975636766335,
+      "recall@10": 0.03714552485908334,
+      "f1@10": 0.03530882489146796,
+      "ndcg@10": 0.05366379968982882,
+      "ranking_auc": 0.6981283768127473,
+      "catalog_coverage": 0.15074441687344914,
+      "tail_coverage": 0.06749418153607448,
+      "long_tail_share": 0.16755037115588547,
+      "avg_rec_popularity": 171.48579003181337,
+      "intra_list_diversity": 0.8312150141860286,
+      "genre_diversity": 12.746553552492047,
+      "exposure_gini": 0.9690192064289831,
+      "demand_exposure_alignment": 0.29291160471453015,
+      "segment_exposure_disparity": 0.577825826980161,
+      "strong_demand_slot_share": 0.7292205301739244,
+      "hdlp_exposure_share": 0.0895015906680806,
+      "credible_underserved_recommended": 51,
+      "weights": {
+        "w_demand": 0.05,
+        "w_gap": 0.0,
+        "feasible": true
+      }
+    },
+    "svd_raw_gap": {
+      "precision@10": 0.04219269102990032,
+      "recall@10": 0.03586950337934362,
+      "f1@10": 0.03359233700533097,
+      "ndcg@10": 0.05154374420790804,
+      "ranking_auc": 0.6921128095920255,
+      "catalog_coverage": 0.22456575682382135,
+      "tail_coverage": 0.12723041117145073,
+      "long_tail_share": 0.24559915164369034,
+      "avg_rec_popularity": 158.74093319194063,
+      "intra_list_diversity": 0.8279701822208008,
+      "genre_diversity": 12.618239660657476,
+      "exposure_gini": 0.9480779098437224,
+      "demand_exposure_alignment": 0.30425998667362447,
+      "segment_exposure_disparity": 0.5969034958464133,
+      "strong_demand_slot_share": 0.6551144164972419,
+      "hdlp_exposure_share": 0.09427359490986215,
+      "credible_underserved_recommended": 64,
+      "weights": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      }
+    },
+    "svd_conf_demand": {
+      "precision@10": 0.045514950166112955,
+      "recall@10": 0.03754960932829115,
+      "f1@10": 0.035798303190781616,
+      "ndcg@10": 0.055582515780567866,
+      "ranking_auc": 0.6981843863688566,
+      "catalog_coverage": 0.14640198511166252,
+      "tail_coverage": 0.0612878200155159,
+      "long_tail_share": 0.1419936373276776,
+      "avg_rec_popularity": 178.53658536585365,
+      "intra_list_diversity": 0.8299267600681529,
+      "genre_diversity": 12.705196182396607,
+      "exposure_gini": 0.9701317531030527,
+      "demand_exposure_alignment": 0.34988767815199656,
+      "segment_exposure_disparity": 0.50592500053388,
+      "strong_demand_slot_share": 0.7604061559744894,
+      "hdlp_exposure_share": 0.08663838812301167,
+      "credible_underserved_recommended": 51,
+      "weights": {
+        "w_demand": 0.05,
+        "w_gap": 0.0,
+        "feasible": true
+      }
+    },
+    "svd_conf_gap": {
+      "precision@10": 0.045514950166112955,
+      "recall@10": 0.03811838181005878,
+      "f1@10": 0.035957953752330296,
+      "ndcg@10": 0.0550630198460086,
+      "ranking_auc": 0.6953470253824634,
+      "catalog_coverage": 0.1718362282878412,
+      "tail_coverage": 0.07447633824670287,
+      "long_tail_share": 0.16733828207847296,
+      "avg_rec_popularity": 173.36882290562036,
+      "intra_list_diversity": 0.8299698120765637,
+      "genre_diversity": 12.717921527041357,
+      "exposure_gini": 0.9592619247478482,
+      "demand_exposure_alignment": 0.5077952008468196,
+      "segment_exposure_disparity": 0.5238484207828817,
+      "strong_demand_slot_share": 0.7481023047430718,
+      "hdlp_exposure_share": 0.1024390243902439,
+      "credible_underserved_recommended": 69,
+      "weights": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      }
+    },
+    "adaf_no_confidence": {
+      "precision@10": 0.04086378737541528,
+      "recall@10": 0.034312881738563714,
+      "f1@10": 0.03245183562321746,
+      "ndcg@10": 0.04998950924507711,
+      "ranking_auc": 0.6933631478868925,
+      "catalog_coverage": 0.22084367245657568,
+      "tail_coverage": 0.1264546159813809,
+      "long_tail_share": 0.26193001060445387,
+      "avg_rec_popularity": 155.82449628844114,
+      "intra_list_diversity": 0.8267120012595446,
+      "genre_diversity": 12.530222693531282,
+      "exposure_gini": 0.9494992487415435,
+      "demand_exposure_alignment": 0.2830008724216797,
+      "segment_exposure_disparity": 0.6007292801161723,
+      "strong_demand_slot_share": 0.6627766513022569,
+      "hdlp_exposure_share": 0.09862142099681867,
+      "credible_underserved_recommended": 66,
+      "weights": {
+        "w_demand": 0.05,
+        "w_gap": 0.15,
+        "feasible": true
+      }
+    },
+    "adaf": {
+      "precision@10": 0.045514950166112955,
+      "recall@10": 0.03811838181005878,
+      "f1@10": 0.035957953752330296,
+      "ndcg@10": 0.0550630198460086,
+      "ranking_auc": 0.6953470253824634,
+      "catalog_coverage": 0.1718362282878412,
+      "tail_coverage": 0.07447633824670287,
+      "long_tail_share": 0.16733828207847296,
+      "avg_rec_popularity": 173.36882290562036,
+      "intra_list_diversity": 0.8299698120765637,
+      "genre_diversity": 12.717921527041357,
+      "exposure_gini": 0.9592619247478482,
+      "demand_exposure_alignment": 0.5077952008468196,
+      "segment_exposure_disparity": 0.5238484207828817,
+      "strong_demand_slot_share": 0.7481023047430718,
+      "hdlp_exposure_share": 0.1024390243902439,
+      "credible_underserved_recommended": 69,
+      "weights": {
+        "w_demand": 0.0,
+        "w_gap": 0.15,
+        "feasible": true
+      }
+    }
+  },
+  "labels": {
+    "svd": "SVD baseline",
+    "svd_raw_demand": "SVD + audience demand (raw)",
+    "svd_raw_gap": "SVD + exposure gap (raw)",
+    "svd_conf_demand": "SVD + confidence-aware demand",
+    "svd_conf_gap": "SVD + confidence-aware exposure gap",
+    "adaf_no_confidence": "SVD + demand + exposure gap (= ADAF-Rec without confidence)",
+    "adaf": "ADAF-Rec (complete)",
+    "knn": "User-based cosine KNN"
+  },
+  "segment_analysis": [
+    {
+      "segment": 0,
+      "label": "Documentary-Biography-oriented audience",
+      "users": 387,
+      "evaluated_users": 374,
+      "svd_ndcg": 0.07474549249223728,
+      "svd_long_tail_share": 0.18010335917312661,
+      "adaf_ndcg": 0.07280453702857181,
+      "adaf_long_tail_share": 0.2049095607235142
+    },
+    {
+      "segment": 1,
+      "label": "Animation-Family-oriented audience",
+      "users": 314,
+      "evaluated_users": 306,
+      "svd_ndcg": 0.04908162877545725,
+      "svd_long_tail_share": 0.17929936305732483,
+      "adaf_ndcg": 0.05327372843844175,
+      "adaf_long_tail_share": 0.16942675159235668
+    },
+    {
+      "segment": 2,
+      "label": "Mystery-Thriller-oriented audience",
+      "users": 242,
+      "evaluated_users": 223,
+      "svd_ndcg": 0.02747466834877427,
+      "svd_long_tail_share": 0.12603305785123967,
+      "adaf_ndcg": 0.02776344919325895,
+      "adaf_long_tail_share": 0.10454545454545454
+    }
+  ],
+  "examples": [
+    {
+      "user_id": 1,
+      "segment": "Documentary-Biography-oriented audience",
+      "svd": [
+        "Close Shave A",
+        "Wrong Trousers The",
+        "North By Northwest",
+        "Casablanca",
+        "Third Man The",
+        "Chinatown",
+        "Rear Window",
+        "Pather Panchali",
+        "Cold Comfort Farm",
+        "Maltese Falcon The"
+      ],
+      "adaf": [
+        {
+          "title": "Close Shave A",
+          "svd_rank": 1,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.90/5 for you. In your audience segment (Documentary-Biography-oriented audience), 36 of 41 raters gave it 4+ stars (88%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 76% exceeds the segment average)."
+        },
+        {
+          "title": "Like Water For Chocolate Como Agua Para Chocolate",
+          "svd_rank": 13,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.49). In your audience segment (Documentary-Biography-oriented audience), 68 of 92 raters gave it 4+ stars (74%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 66% exceeds the segment average). ADAF-Rec moved it from SVD rank 13 to 2."
+        },
+        {
+          "title": "Wrong Trousers The",
+          "svd_rank": 2,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.62/5 for you. In your audience segment (Documentary-Biography-oriented audience), 41 of 45 raters gave it 4+ stars (91%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 80% exceeds the segment average)."
+        },
+        {
+          "title": "North By Northwest",
+          "svd_rank": 3,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.54/5 for you. In your audience segment (Documentary-Biography-oriented audience), 73 of 85 raters gave it 4+ stars (86%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 78% exceeds the segment average)."
+        },
+        {
+          "title": "Casablanca",
+          "svd_rank": 4,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.45/5 for you. In your audience segment (Documentary-Biography-oriented audience), 119 of 133 raters gave it 4+ stars (89%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 84% exceeds the segment average)."
+        },
+        {
+          "title": "My Life As A Dog Mitt Liv Som Hund",
+          "svd_rank": 40,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.48). In your audience segment (Documentary-Biography-oriented audience), 41 of 54 raters gave it 4+ stars (76%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 65% exceeds the segment average). ADAF-Rec moved it from SVD rank 40 to 6."
+        },
+        {
+          "title": "Third Man The",
+          "svd_rank": 5,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.00). In your audience segment (Documentary-Biography-oriented audience), 50 of 54 raters gave it 4+ stars (93%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 83% exceeds the segment average)."
+        },
+        {
+          "title": "Chinatown",
+          "svd_rank": 6,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.42/5 for you. In your audience segment (Documentary-Biography-oriented audience), 72 of 86 raters gave it 4+ stars (84%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 76% exceeds the segment average)."
+        },
+        {
+          "title": "Rear Window",
+          "svd_rank": 7,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.41/5 for you. In your audience segment (Documentary-Biography-oriented audience), 89 of 97 raters gave it 4+ stars (92%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 85% exceeds the segment average)."
+        },
+        {
+          "title": "Maltese Falcon The",
+          "svd_rank": 10,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.02). In your audience segment (Documentary-Biography-oriented audience), 60 of 68 raters gave it 4+ stars (88%; segment average 59%). The demand estimate is backed by sufficient evidence (95% lower bound 79% exceeds the segment average)."
+        }
+      ]
+    },
+    {
+      "user_id": 13,
+      "segment": "Animation-Family-oriented audience",
+      "svd": [
+        "Third Man The",
+        "Wings Of Desire",
+        "Vertigo",
+        "Postino Il",
+        "Wrong Trousers The",
+        "Paths Of Glory",
+        "Full Monty The",
+        "Close Shave A",
+        "Rear Window",
+        "Titanic"
+      ],
+      "adaf": [
+        {
+          "title": "Third Man The",
+          "svd_rank": 1,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.76/5 for you. In your audience segment (Animation-Family-oriented audience), 7 of 9 raters gave it 4+ stars (78%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Wings Of Desire",
+          "svd_rank": 2,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.61/5 for you. In your audience segment (Animation-Family-oriented audience), 5 of 7 raters gave it 4+ stars (71%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Vertigo",
+          "svd_rank": 3,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.02). In your audience segment (Animation-Family-oriented audience), 45 of 50 raters gave it 4+ stars (90%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 78% exceeds the segment average)."
+        },
+        {
+          "title": "Postino Il",
+          "svd_rank": 4,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.56/5 for you. In your audience segment (Animation-Family-oriented audience), 18 of 30 raters gave it 4+ stars (60%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Wrong Trousers The",
+          "svd_rank": 5,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.50/5 for you. In your audience segment (Animation-Family-oriented audience), 48 of 55 raters gave it 4+ stars (87%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 76% exceeds the segment average)."
+        },
+        {
+          "title": "Paths Of Glory",
+          "svd_rank": 6,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.47/5 for you. In your audience segment (Animation-Family-oriented audience), 4 of 5 raters gave it 4+ stars (80%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Full Monty The",
+          "svd_rank": 7,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.40/5 for you. In your audience segment (Animation-Family-oriented audience), 26 of 37 raters gave it 4+ stars (70%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 56% exceeds the segment average)."
+        },
+        {
+          "title": "Close Shave A",
+          "svd_rank": 8,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.39/5 for you. In your audience segment (Animation-Family-oriented audience), 46 of 50 raters gave it 4+ stars (92%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 80% exceeds the segment average)."
+        },
+        {
+          "title": "Crimson Tide",
+          "svd_rank": 23,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.48). In your audience segment (Animation-Family-oriented audience), 39 of 56 raters gave it 4+ stars (70%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 58% exceeds the segment average). ADAF-Rec moved it from SVD rank 23 to 9."
+        },
+        {
+          "title": "Rear Window",
+          "svd_rank": 9,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 4.35/5 for you. In your audience segment (Animation-Family-oriented audience), 48 of 58 raters gave it 4+ stars (83%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 71% exceeds the segment average)."
+        }
+      ]
+    },
+    {
+      "user_id": 405,
+      "segment": "Animation-Family-oriented audience",
+      "svd": [
+        "Shall We Dance",
+        "Kolya",
+        "Sling Blade",
+        "Starship Troopers",
+        "Walking And Talking",
+        "Its A Wonderful Life",
+        "Cat On A Hot Tin Roof",
+        "Faceoff",
+        "Contact",
+        "Fly Away Home"
+      ],
+      "adaf": [
+        {
+          "title": "Shall We Dance",
+          "svd_rank": 1,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.43/5 for you. In your audience segment (Animation-Family-oriented audience), 5 of 5 raters gave it 4+ stars (100%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Kolya",
+          "svd_rank": 2,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.33/5 for you. In your audience segment (Animation-Family-oriented audience), 7 of 14 raters gave it 4+ stars (50%; segment average 56%). Segment demand is not above average, so no audience boost was given."
+        },
+        {
+          "title": "Sling Blade",
+          "svd_rank": 3,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.33/5 for you. In your audience segment (Animation-Family-oriented audience), 24 of 30 raters gave it 4+ stars (80%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 63% exceeds the segment average)."
+        },
+        {
+          "title": "Starship Troopers",
+          "svd_rank": 4,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.29/5 for you. In your audience segment (Animation-Family-oriented audience), 25 of 64 raters gave it 4+ stars (39%; segment average 56%). Segment demand is not above average, so no audience boost was given."
+        },
+        {
+          "title": "Gone With The Wind",
+          "svd_rank": 18,
+          "explanation": "Promoted because users in your segment show strong positive preference for it while it has low simulated recommendation exposure (it appears in 0.0% of this segment's baseline top-10 lists; demand-minus-exposure percentile gap +0.50). In your audience segment (Animation-Family-oriented audience), 43 of 60 raters gave it 4+ stars (72%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 61% exceeds the segment average). ADAF-Rec moved it from SVD rank 18 to 5."
+        },
+        {
+          "title": "Its A Wonderful Life",
+          "svd_rank": 6,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.01). In your audience segment (Animation-Family-oriented audience), 77 of 94 raters gave it 4+ stars (82%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 73% exceeds the segment average)."
+        },
+        {
+          "title": "Walking And Talking",
+          "svd_rank": 5,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.20/5 for you. No one in your audience segment (Animation-Family-oriented audience) has rated it yet, so no demand boost is applied. There is too little segment evidence to judge demand; it was not promoted on audience grounds."
+        },
+        {
+          "title": "Cat On A Hot Tin Roof",
+          "svd_rank": 7,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.19/5 for you. In your audience segment (Animation-Family-oriented audience), 6 of 10 raters gave it 4+ stars (60%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        },
+        {
+          "title": "Contact",
+          "svd_rank": 9,
+          "explanation": "Received an exposure-gap boost: segment demand ranks above its simulated exposure (gap +0.04). In your audience segment (Animation-Family-oriented audience), 104 of 142 raters gave it 4+ stars (73%; segment average 56%). The demand estimate is backed by sufficient evidence (95% lower bound 66% exceeds the segment average)."
+        },
+        {
+          "title": "Faceoff",
+          "svd_rank": 8,
+          "explanation": "Ranked mainly on personal relevance: SVD predicts 3.16/5 for you. In your audience segment (Animation-Family-oriented audience), 40 of 65 raters gave it 4+ stars (62%; segment average 56%). Segment demand is above average but not yet statistically credible, so it gets no exposure-gap promotion."
+        }
+      ]
+    }
+  ],
+  "opportunity_summary": {
+    "n_opportunities": 37,
+    "n_unique_opportunity_movies": 34,
+    "movie_quadrants": {
+      "low popularity / low demand": 730,
+      "insufficient evidence": 484,
+      "high popularity / high demand": 170,
+      "high popularity / low demand": 153,
+      "low popularity / high demand": 75
+    },
+    "underserved_segments": [
+      {
+        "segment": 2,
+        "label": "Mystery-Thriller-oriented audience",
+        "size": 242,
+        "strong_demand_movies": 53,
+        "opportunities": 15,
+        "mean_gap_strong": 0.1910966981132076,
+        "baseline_slots_on_strong_demand": 0.38181818181818183
+      },
+      {
+        "segment": 1,
+        "label": "Animation-Family-oriented audience",
+        "size": 314,
+        "strong_demand_movies": 136,
+        "opportunities": 15,
+        "mean_gap_strong": 0.14517903501551319,
+        "baseline_slots_on_strong_demand": 0.7968152866242039
+      },
+      {
+        "segment": 0,
+        "label": "Documentary-Biography-oriented audience",
+        "size": 387,
+        "strong_demand_movies": 179,
+        "opportunities": 7,
+        "mean_gap_strong": 0.08876976348775073,
+        "baseline_slots_on_strong_demand": 0.958656330749354
+      }
+    ],
+    "genre_representation": [
+      {
+        "genre": "Musical",
+        "credible_demand_share": 0.011055276381909548,
+        "baseline_slot_share": 0.0028324332489897655,
+        "representation_ratio": 0.2562064620677106
+      },
+      {
+        "genre": "Horror",
+        "credible_demand_share": 0.007035175879396985,
+        "baseline_slot_share": 0.00181275727935345,
+        "representation_ratio": 0.25767049899381184
+      },
+      {
+        "genre": "Action",
+        "credible_demand_share": 0.054271356783919596,
+        "baseline_slot_share": 0.018316401676800483,
+        "representation_ratio": 0.3374966605262311
+      },
+      {
+        "genre": "Western",
+        "credible_demand_share": 0.009045226130653266,
+        "baseline_slot_share": 0.0037765776653196875,
+        "representation_ratio": 0.417521641888121
+      },
+      {
+        "genre": "Fantasy",
+        "credible_demand_share": 0.021105527638190954,
+        "baseline_slot_share": 0.012878129838740133,
+        "representation_ratio": 0.6101780566450682
+      },
+      {
+        "genre": "Documentary",
+        "credible_demand_share": 0.008040201005025126,
+        "baseline_slot_share": 0.005324974508100759,
+        "representation_ratio": 0.6622937044450319
+      },
+      {
+        "genre": "Sport",
+        "credible_demand_share": 0.006030150753768844,
+        "baseline_slot_share": 0.004078703878545262,
+        "representation_ratio": 0.676385059858756
+      },
+      {
+        "genre": "Romance",
+        "credible_demand_share": 0.08542713567839195,
+        "baseline_slot_share": 0.0592167377922127,
+        "representation_ratio": 0.6931841659206075
+      },
+      {
+        "genre": "Adventure",
+        "credible_demand_share": 0.05628140703517588,
+        "baseline_slot_share": 0.04173118320178255,
+        "representation_ratio": 0.741473701531672
+      },
+      {
+        "genre": "Music",
+        "credible_demand_share": 0.011055276381909548,
+        "baseline_slot_share": 0.009101552173420447,
+        "representation_ratio": 0.8232767647775767
+      },
+      {
+        "genre": "Sci-Fi",
+        "credible_demand_share": 0.04120603015075377,
+        "baseline_slot_share": 0.035688658937271044,
+        "representation_ratio": 0.8661028205508461
+      },
+      {
+        "genre": "Drama",
+        "credible_demand_share": 0.23417085427135678,
+        "baseline_slot_share": 0.20355753616073113,
+        "representation_ratio": 0.8692693067808046
+      },
+      {
+        "genre": "Thriller",
+        "credible_demand_share": 0.09447236180904522,
+        "baseline_slot_share": 0.08557724989614411,
+        "representation_ratio": 0.9058442941134404
+      },
+      {
+        "genre": "Comedy",
+        "credible_demand_share": 0.08844221105527639,
+        "baseline_slot_share": 0.08365119528683107,
+        "representation_ratio": 0.9458288557999649
+      },
+      {
+        "genre": "Biography",
+        "credible_demand_share": 0.04120603015075377,
+        "baseline_slot_share": 0.040787038785452624,
+        "representation_ratio": 0.9898317949152527
+      },
+      {
+        "genre": "War",
+        "credible_demand_share": 0.03819095477386935,
+        "baseline_slot_share": 0.045696589750368215,
+        "representation_ratio": 1.1965291263583255
+      },
+      {
+        "genre": "History",
+        "credible_demand_share": 0.03015075376884422,
+        "baseline_slot_share": 0.040787038785452624,
+        "representation_ratio": 1.3527701197175122
+      },
+      {
+        "genre": "Crime",
+        "credible_demand_share": 0.07537688442211055,
+        "baseline_slot_share": 0.10438460666943615,
+        "representation_ratio": 1.3848357818145196
+      },
+      {
+        "genre": "Mystery",
+        "credible_demand_share": 0.05226130653266332,
+        "baseline_slot_share": 0.09150647683069603,
+        "representation_ratio": 1.7509412393565875
+      },
+      {
+        "genre": "Family",
+        "credible_demand_share": 0.02613065326633166,
+        "baseline_slot_share": 0.058121530269269986,
+        "representation_ratio": 2.2242662545355243
+      },
+      {
+        "genre": "Animation",
+        "credible_demand_share": 0.009045226130653266,
+        "baseline_slot_share": 0.05117262736508176,
+        "representation_ratio": 5.657418247584039
+      }
+    ]
+  },
+  "runtime_seconds": 91.6
+}

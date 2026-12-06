@@ -5,7 +5,10 @@
   "training_data": "u.data (MovieLens 100K)",
   "training_script": "api/train_model.py",
   "artifact": "models/movielens_svd",
-  "rating_scale": [1, 5],
+  "rating_scale": [
+    1,
+    5
+  ],
   "like_threshold": 4,
   "features": [
     {
@@ -37,5 +40,14 @@
     "numpy": "2.2.6",
     "node": "24.13.1",
     "angular": "21.2"
+  },
+  "adaf_rec": {
+    "artifact": "models/adaf_rec.joblib",
+    "training_script": "api/train_adaf.py",
+    "experiments": "api/adaf/experiments.py",
+    "relevance_model": "models/movielens_svd",
+    "selected_config": "reports/adaf/selected_config.json",
+    "evaluation": "reports/adaf/evaluation.json",
+    "split": "per-user temporal 70/10/20, seed 42"
   }
 }

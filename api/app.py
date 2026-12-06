@@ -1,5 +1,8 @@
 """Flask REST API for the MovieLens SVD recommender."""
 
+import json
+import math
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -7,6 +10,7 @@ import pandas as pd
 from flask import Flask, jsonify, request
 
 from api.model import BASE_DIR, load_model, load_ratings
+from api.adaf.pipeline import ADAFModel, REPORT_DIR
 
 
 MOVIES_PATH = BASE_DIR / "movielens_100k.csv"
@@ -18,6 +22,29 @@ MAX_LIMIT = 30
 @lru_cache(maxsize=1)
 def get_model():
     return load_model()
+
+
+@lru_cache(maxsize=1)
+def get_adaf() -> ADAFModel:
+    """Load the persisted ADAF-Rec artifact once per process (never retrained per request)."""
+    return ADAFModel.load()
+
+
+def clean(value):
+    """Make pandas/numpy values JSON-safe (NaN -> null)."""
+    if isinstance(value, dict):
+        return {k: clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean(v) for v in value]
+    if hasattr(value, "item") and not isinstance(value, (list, dict, str)):
+        value = value.item()
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    return value
+
+
+def frame_records(df: pd.DataFrame) -> list[dict]:
+    return clean(df.to_dict(orient="records"))
 
 
 @lru_cache(maxsize=1)
@@ -175,6 +202,140 @@ def create_app() -> Flask:
         ]
         return jsonify({"user_id": user_id, "recommendations": result})
 
+    # ------------------------------------------------------------------ ADAF-Rec
+    def adaf_or_error():
+        try:
+            return get_adaf(), None
+        except FileNotFoundError as exc:
+            return None, (jsonify({"error": str(exc)}), 503)
+
+    def query_int(name: str, default: int | None, minimum: int, maximum: int | None = None):
+        raw = request.args.get(name)
+        if raw is None:
+            return default, None
+        try:
+            value = int(raw)
+        except ValueError:
+            return None, f"{name} must be an integer."
+        if value < minimum or (maximum is not None and value > maximum):
+            return None, f"{name} must be between {minimum} and {maximum}."
+        return value, None
+
+    def segment_arg(model):
+        seg, error = query_int("segment", None, -1)
+        if error:
+            return None, error
+        if seg is not None and seg not in model.segment_ids:
+            return None, f"Unknown segment: {seg}."
+        return seg, None
+
+    def parse_adaf_request(model):
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return None, "Request body must be a JSON object.", 400
+        user_id, error = parse_positive_integer(payload, "user_id")
+        if error:
+            return None, error, 400
+        limit, error = parse_positive_integer(payload, "limit", default=DEFAULT_LIMIT)
+        if error:
+            return None, error, 400
+        if limit > MAX_LIMIT:
+            return None, f"limit must not exceed {MAX_LIMIT}.", 400
+        genres = payload.get("genres", [])
+        if not isinstance(genres, list) or not all(isinstance(g, str) for g in genres):
+            return None, "genres must be a list of strings.", 400
+        known = {g for s in model.genre_str for g in s.split()}
+        unknown = sorted(set(genres) - known)
+        if unknown:
+            return None, f"Unknown genre(s): {', '.join(unknown)}.", 400
+        if model.index.user_row(user_id) is None:
+            return None, f"Unknown user_id: {user_id}.", 404
+        return {"user_id": user_id, "limit": limit, "genres": genres}, None, 200
+
+    @app.post("/api/adaf/recommendations")
+    def adaf_recommendations():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        args, error, status = parse_adaf_request(model)
+        if error:
+            return jsonify({"error": error}), status
+        return jsonify(clean(model.recommend(args["user_id"], args["limit"], genres=args["genres"])))
+
+    @app.post("/api/adaf/compare")
+    def adaf_compare():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        args, error, status = parse_adaf_request(model)
+        if error:
+            return jsonify({"error": error}), status
+        out = {m: model.recommend(args["user_id"], args["limit"], method=m, genres=args["genres"]) for m in ("svd", "knn", "adaf")}
+        adaf = out["adaf"]
+        return jsonify(clean({
+            "user_id": args["user_id"], "segment": adaf["segment"], "segment_label": adaf["segment_label"],
+            "user_ratings": adaf["user_ratings"], "sparse_history": adaf["sparse_history"], "weights": adaf["weights"],
+            "svd": out["svd"]["recommendations"], "knn": out["knn"]["recommendations"], "adaf": adaf["recommendations"],
+        }))
+
+    @app.get("/api/adaf/segments")
+    def adaf_segments():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        return jsonify(clean({
+            "k": model.segmentation.k, "selection": model.segmentation.selection, "genres": model.genres,
+            "segments": [s for s in model.segment_info],
+        }))
+
+    @app.get("/api/adaf/demand")
+    def adaf_demand():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        seg, error = segment_arg(model)
+        limit, error2 = query_int("limit", 50, 1, 500)
+        category = request.args.get("category")
+        if error or error2:
+            return jsonify({"error": error or error2}), 400
+        if category and category not in {"strong", "potential", "weak", "insufficient"}:
+            return jsonify({"error": "category must be strong, potential, weak or insufficient."}), 400
+        df = model.demand_report(seg, category, limit)
+        counts = model.demand[model.demand["segment"] != -1].groupby(["segment", "category"]).size()
+        return jsonify({"rows": frame_records(df), "category_counts": {f"{s}:{c}": int(v) for (s, c), v in counts.items()}})
+
+    @app.get("/api/adaf/exposure-gaps")
+    def adaf_gaps():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        seg, error = segment_arg(model)
+        limit, error2 = query_int("limit", 50, 1, 500)
+        if error or error2:
+            return jsonify({"error": error or error2}), 400
+        only = request.args.get("opportunities_only", "false").lower() == "true"
+        return jsonify({"k": model.config.k, "gap_threshold": model.config.gap_threshold,
+                        "rows": frame_records(model.gap_report(seg, only, limit))})
+
+    @app.get("/api/adaf/opportunities")
+    def adaf_opportunities():
+        model, err = adaf_or_error()
+        if err:
+            return err
+        limit, error = query_int("limit", 30, 1, 500)
+        if error:
+            return jsonify({"error": error}), 400
+        result = model.opportunity_analysis(limit)
+        result["opportunities"] = frame_records(result["opportunities"])
+        return jsonify(clean(result))
+
+    @app.get("/api/adaf/evaluation")
+    def adaf_evaluation():
+        path = REPORT_DIR / "evaluation.json"
+        if not path.is_file():
+            return jsonify({"error": "No evaluation results. Run `python -m api.adaf.experiments`."}), 503
+        return jsonify(clean(json.loads(path.read_text())))
+
     return app
 
 
@@ -227,4 +388,5 @@ if __name__ == "__main__":
         raise SystemExit(
             "Model artifact missing. Run `py -3.12 -m api.train_model` first."
         )
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # Loopback by default; the Docker image sets FLASK_HOST=0.0.0.0 so the port can be published.
+    app.run(host=os.environ.get("FLASK_HOST", "127.0.0.1"), port=5000, debug=False)

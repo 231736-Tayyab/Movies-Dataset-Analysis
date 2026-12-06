@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AdafDashboard } from './adaf-dashboard';
 import { RecommenderApi } from './recommender-api.service';
 import type {
   Catalog,
@@ -23,7 +24,7 @@ const DEMO_CATALOG: Catalog = {
 
 @Component({
   selector: 'app-root',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, AdafDashboard],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

@@ -1,0 +1,242 @@
+<section class="panel adaf" aria-labelledby="adaf-title">
+  <div class="panel-heading">
+    <p class="eyebrow">ADAF-REC · AUDIENCE-DEMAND-AWARE RECOMMENDATION</p>
+    <h2 id="adaf-title">Audience demand &amp; exposure</h2>
+    <p class="panel-description">
+      Segments viewers by taste, estimates how strongly each segment likes every movie, finds movies whose credible
+      demand is under-represented in SVD top-10 lists, and re-ranks SVD with that evidence. Exposure is simulated
+      from generated lists, not real platform impressions.
+    </p>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    @for (t of tabs; track t.id) {
+      <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="select(t.id)">
+        {{ t.label }}
+      </button>
+    }
+  </nav>
+
+  @if (error()) {
+    <p class="notice error" role="alert">{{ error() }}</p>
+  }
+  @if (loading()) {
+    <p class="notice">Loading ADAF-Rec results…</p>
+  }
+
+  <!-- A. comparison -->
+  @if (tab() === 'compare') {
+    <form class="controls" (ngSubmit)="runCompare()">
+      <label><span>Viewer</span>
+        <select name="user" [(ngModel)]="userId">
+          @for (u of users(); track u) { <option [ngValue]="u">MovieLens user {{ u }}</option> }
+        </select>
+      </label>
+      <label><span>Genre</span>
+        <select name="genre" [(ngModel)]="genre">
+          <option value="">Any genre</option>
+          @for (g of genres(); track g) { <option [value]="g">{{ g }}</option> }
+        </select>
+      </label>
+      <label><span>Movies</span><input name="limit" type="number" min="1" max="30" [(ngModel)]="limit" /></label>
+      <button class="go" type="submit" [disabled]="loading()">Compare</button>
+    </form>
+
+    @if (comparison(); as c) {
+      <p class="meta">
+        User {{ c.user_id }} · <strong>{{ c.segment_label }}</strong> · {{ c.user_ratings }} ratings
+        @if (c.sparse_history) { · <em>sparse history – global fallback segment</em> }
+        · weights: relevance {{ c.weights.relevance | number: '1.2-2' }}, demand {{ c.weights.demand | number: '1.2-2' }}, exposure gap {{ c.weights.exposure_gap | number: '1.2-2' }}
+      </p>
+      @if (!c.adaf.length) {
+        <p class="notice">No unseen movies match these filters.</p>
+      } @else {
+        <div class="compare-grid">
+          <div class="col">
+            <h3>SVD</h3>
+            <ol>@for (m of c.svd; track m.movie_id) { <li>{{ m.title }} <small>{{ m.predicted_rating | number: '1.2-2' }}★</small></li> }</ol>
+          </div>
+          <div class="col">
+            <h3>User KNN</h3>
+            <ol>@for (m of c.knn; track m.movie_id) { <li>{{ m.title }} <small>{{ m.knn_score | number: '1.2-2' }}★ · {{ m.rating_count }} ratings</small></li> }</ol>
+          </div>
+          <div class="col wide">
+            <h3>ADAF-Rec <small>(click a movie for its explanation)</small></h3>
+            <ol>
+              @for (m of c.adaf; track m.movie_id) {
+                <li>
+                  <button type="button" class="movie" (click)="toggle(m.movie_id)">
+                    {{ m.title }}
+                    <span class="tag {{ m.demand_category }}">{{ m.demand_category }}</span>
+                    @if (m.is_opportunity) { <span class="tag opp">opportunity</span> }
+                    @if (m.svd_rank > m.rank) { <span class="moved">↑ from #{{ m.svd_rank }}</span> }
+                  </button>
+                  @if (expanded() === m.movie_id) {
+                    <div class="detail">
+                      <p>{{ m.explanation }}</p>
+                      <dl>
+                        <dt>Predicted rating</dt><dd>{{ m.predicted_rating | number: '1.2-2' }}</dd>
+                        <dt>Segment demand</dt><dd>{{ m.demand | percent: '1.0-0' }} (lower bound {{ m.demand_lcb | percent: '1.0-0' }})</dd>
+                        <dt>Evidence</dt><dd>{{ m.segment_positive }}/{{ m.segment_ratings }} positive · confidence {{ m.demand_confidence | number: '1.2-2' }}</dd>
+                        <dt>Simulated exposure</dt><dd>{{ m.simulated_exposure === null ? 'n/a' : (m.simulated_exposure | percent: '1.1-1') }}</dd>
+                        <dt>Exposure gap</dt><dd>{{ m.exposure_gap === null ? 'not assessed' : (m.exposure_gap | number: '1.2-2') }}</dd>
+                        <dt>Score</dt><dd>{{ m.adaf_score | number: '1.3-3' }} = {{ m.score_breakdown.relevance | number: '1.3-3' }} rel + {{ m.score_breakdown.demand | number: '1.3-3' }} demand + {{ m.score_breakdown.gap | number: '1.3-3' }} gap</dd>
+                      </dl>
+                    </div>
+                  }
+                </li>
+              }
+            </ol>
+          </div>
+        </div>
+      }
+    }
+  }
+
+  <!-- B. segments -->
+  @if (tab() === 'segments' && segments(); as s) {
+    <p class="meta">{{ s.k }} segments chosen by silhouette score:
+      @for (c of s.selection; track c.k) { <span class="chip" [class.on]="c.k === s.k">k={{ c.k }}: {{ c.silhouette | number: '1.3-3' }}</span> }
+    </p>
+    <div class="cards">
+      @for (seg of s.segments; track seg.segment) {
+        @if (seg.size > 0) {
+          <article class="card">
+            <h3>{{ seg.label }}</h3>
+            <p class="small">{{ seg.size }} users ({{ seg.share_of_users | percent: '1.0-0' }}) · mean rating {{ seg.mean_rating | number: '1.2-2' }} · median {{ seg.median_ratings_per_user }} ratings</p>
+            <p class="small">{{ seg.description }}</p>
+            @for (g of genreRows(seg); track g.genre) {
+              <div class="bar-row"><span>{{ g.genre }}</span><div class="bar"><i [style.width.%]="g.lift * 40"></i></div><b>{{ g.lift | number: '1.2-2' }}×</b></div>
+            }
+          </article>
+        }
+      }
+    </div>
+  }
+
+  <!-- C. demand / D. gaps -->
+  @if (tab() === 'demand' || tab() === 'gaps') {
+    <form class="controls" (ngSubmit)="tab() === 'demand' ? loadDemand() : loadGaps()">
+      <label><span>Segment</span>
+        <select name="seg" [(ngModel)]="segmentFilter">
+          <option [ngValue]="null">All segments</option>
+          @for (s of segmentChoices(); track s.id) { <option [ngValue]="s.id">{{ s.label }}</option> }
+        </select>
+      </label>
+      @if (tab() === 'demand') {
+        <label><span>Demand category</span>
+          <select name="cat" [(ngModel)]="demandCategory">
+            <option value="">Any</option><option value="strong">Strong</option><option value="potential">Potential</option>
+            <option value="weak">Weak</option><option value="insufficient">Insufficient evidence</option>
+          </select>
+        </label>
+      } @else {
+        <label class="check"><input type="checkbox" name="only" [(ngModel)]="opportunitiesOnly" /> <span>Opportunities only</span></label>
+      }
+      <button class="go" type="submit" [disabled]="loading()">Apply</button>
+    </form>
+    @let rows = tab() === 'demand' ? demandRows() : gapRows();
+    @if (rows) {
+      @if (!rows.length) { <p class="notice">No movies match.</p> } @else {
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>Movie</th><th>Segment</th><th>Ratings (n)</th><th>Demand</th><th>Lower bound</th><th>Confidence</th><th>Category</th>
+            @if (tab() === 'gaps') { <th>Sim. exposure</th><th>Demand pct</th><th>Exposure pct</th><th>Gap</th><th>Opportunity</th> }
+          </tr></thead>
+          <tbody>
+            @for (r of rows; track r.movie_id + '-' + r.segment) {
+              <tr>
+                <td>{{ r.title }}<br /><small>{{ r.rating_count }} total ratings{{ r.is_long_tail ? ' · long tail' : '' }}</small></td>
+                <td>{{ r.segment_label }}</td>
+                <td>{{ r.n }}</td>
+                <td>{{ r.demand | percent: '1.0-0' }}</td>
+                <td>{{ r.demand_lcb | percent: '1.0-0' }}</td>
+                <td>{{ r.confidence | number: '1.2-2' }}</td>
+                <td><span class="tag {{ r.category }}">{{ r.category }}</span></td>
+                @if (tab() === 'gaps') {
+                  <td>{{ r.exposure_rate | percent: '1.1-1' }}</td>
+                  <td>{{ r.demand_pct | number: '1.2-2' }}</td>
+                  <td>{{ r.exposure_pct | number: '1.2-2' }}</td>
+                  <td><b>{{ r.gap | number: '1.2-2' }}</b></td>
+                  <td>{{ r.is_opportunity ? 'yes' : '—' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table></div>
+      }
+    }
+  }
+
+  <!-- E. opportunities -->
+  @if (tab() === 'opportunities' && opportunities(); as o) {
+    <p class="meta">{{ o.n_opportunities }} credible (movie, segment) opportunities across {{ o.n_unique_opportunity_movies }} movies.</p>
+    <div class="cards three">
+      <article class="card">
+        <h3>Popularity × demand</h3>
+        @for (q of quadrants(); track q.name) { <div class="kv"><span>{{ q.name }}</span><b>{{ q.count }}</b></div> }
+      </article>
+      <article class="card">
+        <h3>Underserved segments</h3>
+        @for (s of o.underserved_segments; track s.segment) {
+          <div class="kv"><span>{{ s.label }}</span><b>{{ s.baseline_slots_on_strong_demand | percent: '1.0-0' }}</b></div>
+          <p class="small">{{ s.strong_demand_movies }} strong-demand movies, {{ s.opportunities }} opportunities</p>
+        }
+        <p class="small">Value = share of baseline SVD slots spent on movies the segment strongly demands (lowest first).</p>
+      </article>
+      <article class="card">
+        <h3>Under-represented genres</h3>
+        @for (g of o.genre_representation.slice(0, 6); track g.genre) {
+          <div class="kv"><span>{{ g.genre }}</span><b>{{ g.representation_ratio === null ? 'n/a' : (g.representation_ratio | number: '1.2-2') + '×' }}</b></div>
+        }
+        <p class="small">Ratio = share of baseline slots ÷ share of credible demand (&lt; 1 = under-represented).</p>
+      </article>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Movie</th><th>Score</th><th>Reason</th></tr></thead>
+      <tbody>
+        @for (r of o.opportunities; track r.movie_id + '-' + r.segment) {
+          <tr><td>{{ r.title }}<br /><small>{{ r.genres }}</small></td><td>{{ r.opportunity_score | number: '1.3-3' }}</td><td class="small">{{ r.reason }}</td></tr>
+        }
+      </tbody>
+    </table></div>
+  }
+
+  <!-- F. evaluation -->
+  @if (tab() === 'evaluation' && evaluation(); as ev) {
+    <p class="meta">{{ ev.protocol.split }}. Weights chosen on validation only ({{ ev.protocol.weight_selection }}):
+      demand {{ ev.selected_config.w_demand }}, exposure gap {{ ev.selected_config.w_gap }}. {{ ev.protocol.exposure_note }}</p>
+    <div class="table-wrap"><table class="metrics">
+      <thead><tr><th>Metric (test)</th>
+        @for (m of methodOrder; track m) { <th [class.hl]="m === 'adaf'">{{ ev.labels[m] }}</th> }
+      </tr></thead>
+      <tbody>
+        @for (d of metricDefs(ev.protocol.k); track d.key) {
+          <tr><td>{{ d.label }}{{ d.lowerIsBetter ? ' ↓' : '' }}</td>
+            @for (m of methodOrder; track m) {
+              @let v = metric(ev.test_results[m], d.key);
+              <td [class.best]="v !== null && v === best(d)" [class.hl]="m === 'adaf'">
+                {{ v === null ? '—' : d.percent ? (v | percent: '1.1-1') : (v | number: '1.3-3') }}
+                <div class="mini"><i [style.width.%]="barWidth(d, v)"></i></div>
+              </td>
+            }
+          </tr>
+        }
+        <tr><td>RMSE ↓ (rating)</td>@for (m of methodOrder; track m) { <td>{{ metric(ev.test_results[m], 'rmse') === null ? 'n/a' : (metric(ev.test_results[m], 'rmse') | number: '1.4-4') }}</td> }</tr>
+        <tr><td>MAE ↓ (rating)</td>@for (m of methodOrder; track m) { <td>{{ metric(ev.test_results[m], 'mae') === null ? 'n/a' : (metric(ev.test_results[m], 'mae') | number: '1.4-4') }}</td> }</tr>
+        <tr><td>Rating ROC-AUC</td>@for (m of methodOrder; track m) { <td>{{ metric(ev.test_results[m], 'rating_roc_auc') === null ? 'n/a' : (metric(ev.test_results[m], 'rating_roc_auc') | number: '1.3-3') }}</td> }</tr>
+      </tbody>
+    </table></div>
+    <p class="small">RMSE/MAE apply only to rating predictors; ADAF-Rec re-ranks SVD and does not change its rating predictions. Best value per row is bold.</p>
+    <h3>Segment-level NDCG and long-tail share (test)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Segment</th><th>Users</th><th>SVD NDCG</th><th>ADAF NDCG</th><th>SVD tail share</th><th>ADAF tail share</th></tr></thead>
+      <tbody>
+        @for (s of ev.segment_analysis; track s['segment']) {
+          <tr><td>{{ s['label'] }}</td><td>{{ s['users'] }}</td><td>{{ s['svd_ndcg'] | number: '1.4-4' }}</td><td>{{ s['adaf_ndcg'] | number: '1.4-4' }}</td>
+            <td>{{ s['svd_long_tail_share'] | percent: '1.1-1' }}</td><td>{{ s['adaf_long_tail_share'] | percent: '1.1-1' }}</td></tr>
+        }
+      </tbody>
+    </table></div>
+  }
+</section>

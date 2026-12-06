@@ -14,6 +14,8 @@ from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precisi
 from sklearn.model_selection import train_test_split
 from surprise import SVD, Dataset, Reader
 
+from api.adaf.pipeline import REPORT_DIR, ADAFModel
+
 BASE_DIR = Path(__file__).parent
 RATINGS_PATH = BASE_DIR / "u.data"
 MOVIES_PATH = BASE_DIR / "movielens_100k.csv"
@@ -133,9 +135,9 @@ with st.sidebar:
     genres = st.multiselect("Genres (any of)", all_genres)
     year_range = st.slider("Release year", year_min, year_max, (year_min, year_max))
 
-tab_user, tab_new, tab_pred, tab_sim, tab_model = st.tabs(
+tab_user, tab_new, tab_pred, tab_sim, tab_model, tab_adaf = st.tabs(
     ["🍿 For an existing user", "🆕 For me (new user)", "🔮 Predict a rating",
-     "🎞️ Similar movies", "📈 About the model"])
+     "🎞️ Similar movies", "📈 About the model", "🎯 ADAF-Rec"])
 
 # ---- existing user
 with tab_user:
@@ -226,3 +228,66 @@ with tab_model:
         ax.set_title("ROC curve")
         st.pyplot(fig); plt.close(fig)
     st.caption(f"Hyper-parameters: {SVD_PARAMS}")
+
+# ---- ADAF-Rec (uses the persisted artifact; no model logic is duplicated here)
+@st.cache_resource(show_spinner="Loading ADAF-Rec artifact...")
+def get_adaf():
+    return ADAFModel.load()
+
+
+with tab_adaf:
+    st.write(
+        "**ADAF-Rec** segments viewers by taste, estimates each segment's demand for every movie with a "
+        "Bayesian confidence bound, detects movies whose credible demand is under-represented in simulated "
+        "SVD top-10 lists, and re-ranks SVD accordingly. Exposure is simulated, not real platform impressions."
+    )
+    try:
+        adaf = get_adaf()
+    except FileNotFoundError as exc:
+        st.error(f"{exc}")
+        st.stop()
+    sub_rec, sub_seg, sub_dem, sub_gap, sub_opp, sub_eval = st.tabs(
+        ["Compare", "Segments", "Demand", "Exposure gaps", "Opportunities", "Evaluation"])
+    with sub_rec:
+        a_uid = st.selectbox("User ID", sorted(ratings["user_id"].unique()), key="adaf_u")
+        out = {m: adaf.recommend(int(a_uid), top_n, method=m, genres=genres or None) for m in ("svd", "knn", "adaf")}
+        st.caption(f"Segment: **{out['adaf']['segment_label']}** · weights {out['adaf']['weights']}")
+        c1, c2, c3 = st.columns([1, 1, 1.4])
+        c1.markdown("**SVD**"); c1.dataframe(pd.DataFrame(out["svd"]["recommendations"])[["title", "predicted_rating"]], hide_index=True)
+        c2.markdown("**User KNN**"); c2.dataframe(pd.DataFrame(out["knn"]["recommendations"])[["title", "knn_score", "rating_count"]], hide_index=True)
+        c3.markdown("**ADAF-Rec**")
+        for r in out["adaf"]["recommendations"]:
+            with c3.expander(f"{r['rank']}. {r['title']} · {r['demand_category']}" + (" · opportunity" if r["is_opportunity"] else "")):
+                st.write(r["explanation"])
+                st.json({k: r[k] for k in ("predicted_rating", "svd_rank", "demand", "demand_lcb", "demand_confidence",
+                                            "simulated_exposure", "exposure_gap", "adaf_score", "score_breakdown")})
+    with sub_seg:
+        for s in adaf.segment_info:
+            if s["size"]:
+                st.markdown(f"**{s['label']}** — {s['size']} users")
+                st.caption(s["description"])
+        st.dataframe(pd.DataFrame(adaf.segmentation.selection), hide_index=True)
+    labels = {s["segment"]: s["label"] for s in adaf.segment_info if s["segment"] >= 0}
+    with sub_dem:
+        seg = st.selectbox("Segment", list(labels), format_func=labels.get, key="adaf_ds")
+        cat = st.selectbox("Category", ["strong", "potential", "weak", "insufficient"], key="adaf_dc")
+        st.dataframe(adaf.demand_report(seg, cat, 50)[["title", "n", "k", "demand", "demand_lcb", "wilson_lcb", "confidence", "rating_count"]], hide_index=True)
+    with sub_gap:
+        seg = st.selectbox("Segment", list(labels), format_func=labels.get, key="adaf_gs")
+        only = st.checkbox("Opportunities only", key="adaf_go")
+        st.dataframe(adaf.gap_report(seg, only, 50)[["title", "n", "demand_lcb", "exposure_rate", "demand_pct", "exposure_pct", "gap", "category", "is_opportunity"]], hide_index=True)
+    with sub_opp:
+        res = adaf.opportunity_analysis(30)
+        st.write(res["movie_quadrants"])
+        st.dataframe(res["opportunities"][["title", "segment_label", "opportunity_score", "reason"]], hide_index=True)
+        st.dataframe(pd.DataFrame(res["underserved_segments"]), hide_index=True)
+        st.dataframe(pd.DataFrame(res["genre_representation"]), hide_index=True)
+    with sub_eval:
+        csv = REPORT_DIR / "test_results.csv"
+        if csv.is_file():
+            st.dataframe(pd.read_csv(csv, index_col=0).T, width="stretch")
+            for img in ("comparison.png", "sensitivity.png", "popularity.png"):
+                if (REPORT_DIR / img).is_file():
+                    st.image(str(REPORT_DIR / img))
+        else:
+            st.info("Run `python -m api.adaf.experiments` to generate evaluation results.")

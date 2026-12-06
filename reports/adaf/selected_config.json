@@ -1,0 +1,15 @@
+{
+  "k": 10,
+  "shrinkage": 5.0,
+  "min_history": 5,
+  "k_range": [
+    3,
+    9
+  ],
+  "n_min": 5,
+  "gap_threshold": 0.5,
+  "tail_fraction": 0.8,
+  "w_demand": 0.0,
+  "w_gap": 0.15,
+  "seed": 42
+}

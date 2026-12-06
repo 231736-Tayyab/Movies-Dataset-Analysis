@@ -1,0 +1,14 @@
+services:
+  backend:
+    build: .
+    container_name: movielens-backend
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build: ./frontend
+    container_name: movielens-frontend
+    ports:
+      - "4200:4200"
+    depends_on:
+      - backend

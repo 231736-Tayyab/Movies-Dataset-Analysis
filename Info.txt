@@ -1,0 +1,8 @@
+Name: Tayyab Ahmed Janjua
+Class: BSSE-7B
+Rollno: 231736
+
+Research Papers:
+1- Bias-Fairness-Mitigating-Popularity-Bias-LLM-Based-Recommendation-Systems
+2- Collaborative filtering models an experimental and detailed comparative study
+3- Novelty Research

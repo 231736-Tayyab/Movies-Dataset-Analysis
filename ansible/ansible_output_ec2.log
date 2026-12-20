@@ -1,0 +1,73 @@
+Unable to find image 'python:3.12-slim' locally
+3.12-slim: Pulling from library/python
+Digest: sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+Status: Downloaded newer image for python:3.12-slim
+
+PLAY [Install monitoring/diagnostic packages in all application containers] ****
+
+TASK [Detect package manager] **************************************************
+ok: [movielens-backend-php]
+ok: [movielens-frontend]
+ok: [movielens-ml-service]
+
+TASK [Install packages only if missing (idempotent)] ***************************
+ok: [movielens-frontend]
+changed: [movielens-backend-php]
+changed: [movielens-ml-service]
+
+TASK [Verify netstat works (listening sockets)] ********************************
+ok: [movielens-backend-php]
+ok: [movielens-ml-service]
+ok: [movielens-frontend]
+
+TASK [Report] ******************************************************************
+ok: [movielens-ml-service] => {
+    "msg": "movielens-ml-service (apt): INSTALLED | 2 listening socket(s)"
+}
+ok: [movielens-frontend] => {
+    "msg": "movielens-frontend (apk): ALREADY_INSTALLED | 2 listening socket(s)"
+}
+ok: [movielens-backend-php] => {
+    "msg": "movielens-backend-php (apt): INSTALLED | 2 listening socket(s)"
+}
+
+PLAY RECAP *********************************************************************
+movielens-backend-php      : ok=4    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+movielens-frontend         : ok=4    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+movielens-ml-service       : ok=4    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
+=== SECOND RUN (idempotency check) ===
+
+PLAY [Install monitoring/diagnostic packages in all application containers] ****
+
+TASK [Detect package manager] **************************************************
+ok: [movielens-backend-php]
+ok: [movielens-frontend]
+ok: [movielens-ml-service]
+
+TASK [Install packages only if missing (idempotent)] ***************************
+ok: [movielens-frontend]
+ok: [movielens-ml-service]
+ok: [movielens-backend-php]
+
+TASK [Verify netstat works (listening sockets)] ********************************
+ok: [movielens-ml-service]
+ok: [movielens-backend-php]
+ok: [movielens-frontend]
+
+TASK [Report] ******************************************************************
+ok: [movielens-backend-php] => {
+    "msg": "movielens-backend-php (apt): ALREADY_INSTALLED | 2 listening socket(s)"
+}
+ok: [movielens-ml-service] => {
+    "msg": "movielens-ml-service (apt): ALREADY_INSTALLED | 2 listening socket(s)"
+}
+ok: [movielens-frontend] => {
+    "msg": "movielens-frontend (apk): ALREADY_INSTALLED | 2 listening socket(s)"
+}
+
+PLAY RECAP *********************************************************************
+movielens-backend-php      : ok=4    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+movielens-frontend         : ok=4    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+movielens-ml-service       : ok=4    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

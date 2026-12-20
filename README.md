@@ -7,7 +7,7 @@
 [![Integration & E2E Gate](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml)
 [![ML Service CI](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml)
 
-**Live deployment (AWS EC2):** see [section 5](#5-aws-ec2--ansible-proof-of-work).
+**Live deployment (AWS EC2):** http://13.211.208.240/ · API http://13.211.208.240:8080/api/health
 **Manuscript (IEEE):** [paper/Journal_Manuscript.pdf](paper/Journal_Manuscript.pdf)
 
 ## Repository layout
@@ -21,6 +21,8 @@ Movies-Dataset-Analysis/
 ├── dataset/                # MovieLens 100K (u.data, movielens_100k.csv) + data dictionary & preprocessing notes
 ├── models/, reports/       # Trained artifacts (SVD, ADAF-Rec) and evaluation outputs
 ├── tests/                  # pytest suites for the ML service + tests/e2e/e2e.sh (full-stack E2E gate)
+├── deploy/               # EC2 provisioning (CloudShell) + user-data bootstrap
+├── docs/screenshots/     # CI, EC2, Security Group and live-UI evidence
 ├── ansible/                # inventory.ini + install_monitoring.yml (+ run_ansible.sh, ansible_output.log)
 ├── .github/workflows/
 │   ├── backend-ci.yml      # Pipeline 1: PHP — composer install, php -l, PHPStan, PHPUnit, artifacts
@@ -141,7 +143,51 @@ Green runs: see the [Actions tab](https://github.com/231736-Tayyab/Movies-Datase
 
 ## 5. AWS EC2 & Ansible proof-of-work
 
-AWS_SECTION_PLACEHOLDER
+### AWS EC2 deployment (live)
+
+| Item | Value |
+| --- | --- |
+| **Live UI** | **http://13.211.208.240/** (DNS: http://ec2-13-211-208-240.ap-southeast-2.compute.amazonaws.com/) |
+| **PHP API** | http://13.211.208.240:8080/api/health |
+| Instance | `i-0db8737c4c0185179` (`adaf-rec-devops`), **t3.micro** (2 vCPU, 1 GiB RAM + 4 GiB swap), 20 GiB gp3 |
+| OS / region | Ubuntu Server 24.04 LTS (amd64), Asia Pacific (Sydney) `ap-southeast-2b` |
+| Runtime | Docker Engine 29.10.2, Docker Compose v5.8.1 |
+| Access | SSH key pair `adaf-ec2` (ed25519, imported public key): `ssh -i ~/.ssh/adaf-ec2 ubuntu@13.211.208.240` |
+| Security Group | `sg-067b14c00ae01a046` (`adaf-rec-sg`) |
+
+Security Group inbound rules (everything else denied; the ML service port 5000 is **not** exposed):
+
+| Type | Port | Source | Purpose |
+| --- | --- | --- | --- |
+| SSH | 22 | 0.0.0.0/0 | Administration / CI deploy |
+| HTTP | 80 | 0.0.0.0/0 | Angular UI (nginx) |
+| HTTPS | 443 | 0.0.0.0/0 | Reserved for TLS |
+| Custom TCP | 8080 | 0.0.0.0/0 | PHP REST API |
+
+Provisioning ([deploy/provision-ec2.sh](deploy/provision-ec2.sh), run in AWS CloudShell) imports the key, creates the Security Group and launches the instance with [deploy/ec2-user-data.sh](deploy/ec2-user-data.sh), which adds swap, installs Docker + Compose, clones this repo and runs `docker compose up -d --build`.
+
+Deployment metrics (measured): cloud-init boot → stack healthy in **215 s**; public response times `GET /` 0.48 s, `GET :8080/api/health` 0.43 s, `GET /api/catalog` 1.12 s (from Pakistan to Sydney); memory in use with all three containers ≈ 534 MiB of 909 MiB. The full E2E suite run against the public IP passed **22/22**:
+
+```bash
+UI_URL=http://13.211.208.240 API_URL=http://13.211.208.240:8080 bash tests/e2e/e2e.sh
+```
+
+`docker compose ps` on EC2:
+
+```text
+NAME                    IMAGE                                STATUS          PORTS
+movielens-backend-php   tayyab/movielens-backend-php:1.0.0   Up (healthy)    0.0.0.0:8080->80/tcp
+movielens-frontend      tayyab/movielens-frontend:1.0.0      Up              0.0.0.0:80->80/tcp
+movielens-ml-service    tayyab/movielens-ml-service:1.0.0    Up (healthy)    5000/tcp
+```
+
+**Continuous deployment.** `integration-e2e.yml`'s `deploy` job (runs only after `e2e` passes, on `main`) SSHes in and redeploys. It activates once the repository secrets `EC2_HOST` (`13.211.208.240`), `EC2_USER` (`ubuntu`) and `EC2_SSH_KEY` (private key) are set; without them the job is a no-op.
+
+| Live UI on EC2 | EC2 instance | Security Group inbound rules |
+| --- | --- | --- |
+| ![Live UI](docs/screenshots/live-ec2-ui.png) | ![EC2 instance](docs/screenshots/ec2-instance.jpg) | ![Security group](docs/screenshots/security-group-inbound.jpg) |
+
+GitHub Actions (all green): ![Actions](docs/screenshots/github-actions-green.jpg)
 
 ### Ansible
 
@@ -154,7 +200,7 @@ Control node: a throwaway `python:3.12-slim` container with `ansible-core 2.17` 
 docker compose up -d && bash ansible/run_ansible.sh
 ```
 
-Output ([full log](ansible/ansible_output.log)) — first run changes the two Debian containers, the second run changes nothing (idempotent):
+Output (local: [ansible_output.log](ansible/ansible_output.log); on EC2: [ansible_output_ec2.log](ansible/ansible_output_ec2.log)) — first run changes the two Debian containers, the second run changes nothing (idempotent):
 
 ```text
 PLAY RECAP (run 1)

@@ -54,6 +54,7 @@ import { AccountApi, AccountUser, AuthResponse, Submission } from './account-api
       </article>
     </section>
   `,
+  styleUrls: ['./app.css'],
   styles: `
     .account-who { margin: 0 0 1rem; }
     .account-history { margin: 1rem 0; padding-left: 1.2rem; line-height: 1.7; }

@@ -6,6 +6,7 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{cite}
 \graphicspath{{figures/}}
+\renewcommand{\ttdefault}{cmtt}
 
 \begin{document}
 
@@ -474,7 +475,14 @@ Integration \& E2E & \texttt{docker compose up --build --wait}, 22 E2E assertion
 \end{table}
 
 \subsection{AWS EC2 Deployment}
-EC2_DEPLOYMENT_PARAGRAPH
+The stack runs on an Amazon EC2 \texttt{t3.micro} instance (2~vCPU, 1~GiB RAM plus 4~GiB swap, 20~GiB gp3) with
+Ubuntu Server 24.04 in the Sydney region (\texttt{ap-southeast-2}), accessed with an imported ed25519 SSH key pair.
+A least-privilege Security Group admits only TCP 22 (SSH), 80 (UI), 443 (reserved for TLS) and 8080 (PHP API);
+the ML service port is not exposed. A user-data script adds swap, installs Docker Engine~29.10 and the Compose
+plugin, clones the repository and runs \texttt{docker compose up -d --build}; the stack was healthy 215~s after
+boot. With all three containers running, memory use was about 534~MiB of 909~MiB. From a client in Pakistan the
+public UI responded in 0.48~s, the gateway health check in 0.43~s and the catalogue endpoint in 1.12~s, and the full
+22-assertion E2E suite passed against the public IPv4 address.
 
 \subsection{Configuration Management with Ansible}
 An inventory (\texttt{ansible/inventory.ini}) addresses the three running containers through the

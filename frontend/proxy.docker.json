@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "http://backend:5000",
+    "target": "http://backend-php:80",
     "secure": false,
     "changeOrigin": true
   }

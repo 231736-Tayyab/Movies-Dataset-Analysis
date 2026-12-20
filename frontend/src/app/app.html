@@ -163,6 +163,10 @@
     }
   }
 
+  @if (!isStaticDemo) {
+    <app-account-panel />
+  }
+
   <footer>
     <span>MovieLens 100K <i>·</i> SVD collaborative filtering</span>
     <span>Recommendations exclude movies already rated by the selected viewer.</span>

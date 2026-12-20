@@ -2,3 +2,9 @@ node_modules
 dist
 .angular
 .git
+.vscode
+.impeccable
+*.log
+.env
+.env.*
+coverage

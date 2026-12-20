@@ -3,12 +3,14 @@ import { of } from 'rxjs';
 import { App } from './app';
 import { RecommenderApi } from './recommender-api.service';
 import { AdafApi } from './adaf-api.service';
+import { AccountApi } from './account-api.service';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
+        { provide: AccountApi, useValue: {} },
         { provide: AdafApi, useValue: { compare: () => of({ svd: [], knn: [], adaf: [], weights: {} }) } },
         {
           provide: RecommenderApi,

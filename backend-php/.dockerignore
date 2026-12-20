@@ -1,0 +1,8 @@
+vendor/
+var/
+build/
+.phpunit.cache/
+tests/
+.env
+.env.*
+*.log

@@ -17,8 +17,8 @@ from surprise import SVD, Dataset, Reader
 from api.adaf.pipeline import REPORT_DIR, ADAFModel
 
 BASE_DIR = Path(__file__).parent
-RATINGS_PATH = BASE_DIR / "u.data"
-MOVIES_PATH = BASE_DIR / "movielens_100k.csv"
+RATINGS_PATH = BASE_DIR / "dataset" / "u.data"
+MOVIES_PATH = BASE_DIR / "dataset" / "movielens_100k.csv"
 
 # Hyper-parameters from the notebook
 SVD_PARAMS = dict(n_factors=100, n_epochs=20, lr_all=0.005, reg_all=0.02, random_state=42)

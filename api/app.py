@@ -13,7 +13,7 @@ from api.model import BASE_DIR, load_model, load_ratings
 from api.adaf.pipeline import ADAFModel, REPORT_DIR
 
 
-MOVIES_PATH = BASE_DIR / "movielens_100k.csv"
+MOVIES_PATH = BASE_DIR / "dataset" / "movielens_100k.csv"
 LIKE_THRESHOLD = 4
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 30

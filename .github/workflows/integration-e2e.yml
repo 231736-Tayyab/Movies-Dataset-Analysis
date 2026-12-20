@@ -1,0 +1,85 @@
+name: Integration & E2E Gate (+ Deploy to EC2)
+
+# Pipeline 3: builds and starts ALL containers together with Docker Compose,
+# runs the end-to-end suite, and only then deploys to AWS EC2.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Compose stack + E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Build and start the full stack (single command)
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: docker compose ps
+        run: docker compose ps
+
+      - name: Run end-to-end suite
+        run: bash tests/e2e/e2e.sh
+
+      - name: Tag images with :latest
+        run: |
+          source .env
+          for svc in ml-service backend-php frontend; do
+            docker tag "$IMAGE_NAMESPACE/movielens-$svc:$APP_VERSION" "$IMAGE_NAMESPACE/movielens-$svc:latest"
+          done
+          docker images | grep movielens
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  deploy:
+    name: Deploy to AWS EC2
+    needs: e2e            # strictly blocked unless every E2E assertion passed
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployment secrets
+        id: secrets
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: echo "configured=$([ -n "$EC2_HOST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Redeploy over SSH
+        if: steps.secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            set -e
+            cd ~/Movies-Dataset-Analysis
+            git fetch --all && git reset --hard origin/main
+            [ -f .env ] || cp .env.example .env
+            docker compose up -d --build --wait --wait-timeout 600
+            docker compose ps
+
+      - name: Smoke test public endpoint
+        if: steps.secrets.outputs.configured == 'true'
+        run: curl -fsS "http://${{ secrets.EC2_HOST }}/api/health"

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AccountPanel } from './account-panel';
 import { AdafDashboard } from './adaf-dashboard';
 import { RecommenderApi } from './recommender-api.service';
 import type {
@@ -24,7 +25,7 @@ const DEMO_CATALOG: Catalog = {
 
 @Component({
   selector: 'app-root',
-  imports: [ReactiveFormsModule, AdafDashboard],
+  imports: [ReactiveFormsModule, AdafDashboard, AccountPanel],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -192,7 +193,7 @@ export class App implements OnInit {
       return error.error.error;
     }
     if (error.status === 0) {
-      return 'Cannot reach the local Flask API. Start it on 127.0.0.1:5000 and retry.';
+      return 'Cannot reach the API. Start the stack with docker compose up and retry.';
     }
     return `The request failed (${error.status}). Please try again.`;
   }

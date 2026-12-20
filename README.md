@@ -1,92 +1,186 @@
-# MovieLens 100K Recommendation Research App
+# ADAF-Rec: Audience-Demand-Aware Movie Recommendation — Multi-Technology DevOps Capstone
 
-This project compares collaborative-filtering baselines from the research work, selects a deterministic SVD model, and adds a full-stack interface for local inference. It includes both the original Streamlit app and a Flask + Angular application.
+**Author:** Tayyab Ahmed Janjua (231736, BSSE-7B) · **Course:** DevOps Lab, BSSE Semester VII (Fall 2026)
 
-## Research and model
+[![Backend CI (PHP)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/backend-ci.yml)
+[![Frontend CI (Angular)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/frontend-ci.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/frontend-ci.yml)
+[![Integration & E2E Gate](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml)
+[![ML Service CI](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml)
 
-The notebook, [movieData.ipynb](./movieData.ipynb), compares Surprise SVD and user-based cosine KNN on MovieLens 100K using an 80/20 split and the like threshold `rating >= 4`. Its recorded comparison reports SVD ROC-AUC 77.44% and KNN ROC-AUC 72.69%; KNN has a slightly higher F1 score (53.18% vs. 51.97%). The new-model feature is SVD-based item-factor similarity, exposed in the Streamlit UI alongside recommendations for a new user.
+**Live deployment (AWS EC2):** see [section 5](#5-aws-ec2--ansible-proof-of-work).
+**Manuscript (IEEE):** [paper/Journal_Manuscript.pdf](paper/Journal_Manuscript.pdf)
 
-This is a partial, educational comparison rather than a reproduction of every experiment in the 2025 paper: the paper also evaluates SVD++, co-clustering, neural and graph models, and ranking metrics such as NDCG@10, while the notebook reports thresholded classification metrics for SVD and KNN. The paper reports that neural and graph approaches can improve results on larger datasets and that traditional models remain practical baselines for smaller datasets.
-
-The new API artifact is a fitted Surprise SVD model trained on all available MovieLens ratings. It uses `n_factors=100`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, and `random_state=42`. Rating regression is the model's prediction task; a score of 4 or higher is displayed as likely to be liked. See [model_metadata.json](./model_metadata.json) for the input schema and provenance.
-
-The associated Scientific Reports paper is [Collaborative filtering models: an experimental and detailed comparative study](https://doi.org/10.1038/s41598-025-15096-4). The supplied review paper, *From Bias to Fairness: Mitigating Popularity Bias in LLM-Based Recommendation Systems via Supervised Fine-Tuning and Direct Preference Optimization*, studies Qwen2.5 fine-tuning on MovieLens. It is background only here: this project does not implement or claim those LLM, SFT, DPO, or fairness results.
-
-## Dataset
-
-MovieLens 100K contains 100,000 ratings from 943 users across 1,682 movies. `u.data` provides tab-separated `user_id`, `movie_id`, `rating`, and `timestamp` fields; `movielens_100k.csv` provides movie titles, years, and genres. The project retains the original MovieLens IDs and 1-to-5 rating scale.
-
-## Full-stack architecture
+## Repository layout
 
 ```text
-Angular browser (localhost:4200)
-     | /api via development proxy
-     v
-Flask API (127.0.0.1:5000)
-     | catalog and ratings + fitted Surprise SVD
-     v
-rating prediction / personalized recommendations
-
-GitHub Actions -> Python API tests + Angular production build
-               -> GitHub Pages (static Angular interface only)
+Movies-Dataset-Analysis/
+├── backend-php/            # Mandatory PHP 8.3 API gateway (Composer, PHPStan, PHPUnit, Dockerfile, .dockerignore)
+├── ml-service/             # Dockerfile + requirements for the Python/Flask ADAF-Rec inference microservice
+├── api/                    # Python research code: SVD baseline, ADAF-Rec pipeline, Flask inference API
+├── frontend/               # Angular 21 UI (Dockerfile, nginx.conf.template, .dockerignore, Vitest unit tests)
+├── dataset/                # MovieLens 100K (u.data, movielens_100k.csv) + data dictionary & preprocessing notes
+├── models/, reports/       # Trained artifacts (SVD, ADAF-Rec) and evaluation outputs
+├── tests/                  # pytest suites for the ML service + tests/e2e/e2e.sh (full-stack E2E gate)
+├── ansible/                # inventory.ini + install_monitoring.yml (+ run_ansible.sh, ansible_output.log)
+├── .github/workflows/
+│   ├── backend-ci.yml      # Pipeline 1: PHP — composer install, php -l, PHPStan, PHPUnit, artifacts
+│   ├── frontend-ci.yml     # Pipeline 2: Angular — npm ci, lint/tsc, unit tests, production build
+│   ├── integration-e2e.yml # Pipeline 3: docker compose up + E2E gate -> deploy to EC2 (blocked on failure)
+│   └── ml-service-ci.yml   # Python model/API tests (path-filtered)
+├── paper/                  # Overleaf LaTeX (IEEEtran) source, refs.bib, figures + Journal_Manuscript.pdf
+├── compose.yaml            # Single-command multi-container orchestration
+├── .env.example            # Documented runtime configuration (no secrets)
+└── README.md
 ```
 
-GitHub Pages cannot run this Python API. On Pages the Angular interface explicitly switches to a sample-only demo; actual predictions are available when the local Flask API and Angular development server are both running.
+Branching: `main` (deployable, protected by the E2E gate), `develop` (integration), `feature/*` (work branches).
+The backend and frontend CI pipelines are **path-filtered** (`backend-php/**` vs `frontend/**`), so a PHP failure is reported only by Backend CI and never runs, passes or fails Frontend CI, and vice versa.
 
-## Windows setup and run
+## 1. Research contribution & dataset
 
-Use Python 3.12 and Node.js 24 or a compatible runtime. The checked-in frontend uses Angular 21 because the installed Node.js 24.13 runtime is below Angular 22's minimum Node.js 24.15 requirement. From the repository root in PowerShell:
+**Title.** *Loved by Some, Seen by Few: Audience-Demand-Aware Re-ranking for Surfacing Hidden Favourites in Movie Recommendation* (ADAF-Rec).
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r Requirements.txt
+**Problem.** Matrix-factorisation recommenders (SVD) concentrate exposure on popular titles. Movies that a particular taste segment demonstrably likes but rarely sees in its top-10 lists (an *exposure gap*) are under-recommended, and naive popularity/fairness boosts tend to promote poorly supported items and hurt accuracy.
+
+**Baseline paper.** Collaborative filtering models: an experimental and detailed comparative study, *Scientific Reports* (2025), [doi:10.1038/s41598-025-15096-4](https://doi.org/10.1038/s41598-025-15096-4). Background: *From Bias to Fairness: Mitigating Popularity Bias in LLM-Based Recommendation Systems via SFT and DPO* (motivation only; no LLM results are claimed here).
+
+**Novel contribution.** A five-stage pipeline on top of SVD: user genre profiles → K-Means audience segments → empirical-Bayes Beta-Binomial segment demand with credible lower bounds → simulated exposure and demand–exposure gaps → confidence-gated re-ranking whose weights are tuned on validation only. Details below.
+
+**Dataset.** MovieLens 100K — 100,000 ratings (1–5) from 943 users on 1,682 movies; see [dataset/README.md](dataset/README.md) for the data dictionary and preprocessing.
+
+**Headline metrics (test, K = 10).** ADAF-Rec vs SVD: NDCG@10 0.0551 vs 0.0544, Recall@10 0.0381 vs 0.0375, catalogue coverage 17.2% vs 16.3%, high-demand-low-popularity slot share 10.2% vs 8.5%, demand–exposure Spearman ρ 0.51 vs 0.30. Rating prediction: SVD RMSE 0.986, MAE 0.781.
+
+## 2. Multi-technology architecture
+
+```text
+            Browser
+               │  http://<host>/            (port 80)
+               ▼
+ ┌───────────────────────────┐   /api/*   ┌──────────────────────────────┐   HTTP (Docker network)   ┌───────────────────────────┐
+ │ frontend  (Angular 21 +   │ ─────────▶ │ backend-php  (PHP 8.3 +      │ ────────────────────────▶ │ ml-service (Python 3.12,  │
+ │ nginx, static bundle)     │  reverse   │ Apache). Auth/sessions,      │   /api/catalog, /predict, │ Flask, Surprise SVD,      │
+ │ container: movielens-     │  proxy     │ submissions (SQLite), CORS,  │   /recommendations,       │ ADAF-Rec artifact)        │
+ │ frontend   :80            │            │ request orchestration :8080  │   /adaf/*                 │ internal only :5000       │
+ └───────────────────────────┘            └──────────────────────────────┘                           └───────────────────────────┘
+                                   all three on the user-defined bridge network `adafnet`
 ```
 
-Train and save the deterministic model artifact once (re-run after changing the model or ratings):
+- **Angular → PHP.** The UI calls relative `/api/...` URLs. In Docker, nginx (`frontend/nginx.conf.template`) proxies `/api/` to `BACKEND_URL` (`http://backend-php:80`); in local dev, `proxy.conf.json` targets `127.0.0.1:8080`. The PHP API is also published on `:8080` with CORS headers (`CORS_ALLOWED_ORIGIN`) for direct cross-origin clients.
+- **PHP-owned endpoints.** `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` (bearer-token sessions, bcrypt passwords), `POST|GET /api/submissions` (PHP asks the ML service for a prediction and stores the result), `GET /api/health` (gateway + ML health).
+- **PHP → Python.** Catalogue and research endpoints (`/api/catalog`, `/api/predict`, `/api/recommendations`, `/api/adaf/*`) are forwarded by PHP (`CurlMlClient`) to `ML_SERVICE_URL` (`http://ml-service:5000`). The ML service is not published on the host.
 
-```powershell
-python -m api.train_model
+## 3. Local & Docker Compose guide
+
+**Prerequisites:** Docker Engine 24+ with the Compose plugin (Docker Desktop on Windows/macOS).
+
+```bash
+git clone https://github.com/231736-Tayyab/Movies-Dataset-Analysis.git
+cd Movies-Dataset-Analysis
+cp .env.example .env          # edit ports / CORS origin / image tags if needed
+docker compose up -d --build  # builds and starts ml-service, backend-php and frontend together
+docker compose ps
 ```
 
-Start the Flask API in Terminal 1 and leave it running:
+Open http://localhost (UI) and http://localhost:8080/api/health (PHP API). Stop with `docker compose down` (add `-v` to delete the SQLite volume).
 
-```powershell
-python -m api.app
+`docker compose ps` (local run):
+
+```text
+NAME                    IMAGE                                STATUS                    PORTS
+movielens-backend-php   tayyab/movielens-backend-php:1.0.0   Up (healthy)              0.0.0.0:8080->80/tcp
+movielens-frontend      tayyab/movielens-frontend:1.0.0      Up                        0.0.0.0:80->80/tcp
+movielens-ml-service    tayyab/movielens-ml-service:1.0.0    Up (healthy)              5000/tcp
 ```
 
-In Terminal 2:
+**Environment variables** (`.env`, documented in [.env.example](.env.example)): `APP_VERSION`, `IMAGE_NAMESPACE` (image tags), `FRONTEND_PORT`, `BACKEND_PORT`, `ML_SERVICE_URL`, `CORS_ALLOWED_ORIGIN`, `DB_PATH`, `BACKEND_URL`.
 
-```powershell
-cd frontend
-npm ci
-npm start
+**Image tags.** Images are built as `${IMAGE_NAMESPACE}/movielens-<service>:${APP_VERSION}` (e.g. `tayyab/movielens-backend-php:1.0.0`); the integration pipeline additionally tags each as `:latest`. Manually:
+
+```bash
+for s in ml-service backend-php frontend; do docker tag tayyab/movielens-$s:1.0.0 tayyab/movielens-$s:latest; done
 ```
 
-Open <http://localhost:4200>. The Angular development proxy forwards `/api` requests to Flask. The From the repository root, the API accepts the example in [sample_payload.json](./sample_payload.json):
+**Running tiers without Docker (development).**
 
-```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:5000/api/predict -Method Post -ContentType "application/json" -InFile .\sample_payload.json
+```bash
+# ML service (Python 3.12)
+python -m venv .venv && . .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
+pip install numpy && pip install -r ml-service/requirements.txt
+python -m api.train_model && python -m api.train_adaf   # only if models/ is missing
+python -m api.app                                         # http://127.0.0.1:5000
+
+# PHP gateway (PHP 8.2+, Composer)
+cd backend-php && composer install
+ML_SERVICE_URL=http://127.0.0.1:5000 php -S 127.0.0.1:8080 -t public
+
+# Angular UI (Node 24)
+cd frontend && npm ci && npm start                        # http://localhost:4200, proxies /api to :8080
 ```
 
-API endpoints:
+**Tests.**
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Service and model information |
-| `GET` | `/api/catalog` | Movie, user, genre, and year-range options |
-| `POST` | `/api/predict` | Predict a rating for `{"user_id": 1, "movie_id": 1}` |
-| `POST` | `/api/recommendations` | Recommend unseen movies with optional genre, year, and popularity filters |
-| `POST` | `/api/adaf/recommendations` | ADAF-Rec list for `{"user_id": 1, "limit": 10, "genres": []}` with every score component and an explanation |
-| `POST` | `/api/adaf/compare` | SVD, user-KNN and ADAF-Rec lists for the same user (same body) |
-| `GET` | `/api/adaf/segments` | Audience segments, sizes, genre profiles, silhouette scores for each candidate k |
-| `GET` | `/api/adaf/demand?segment=0&category=strong&limit=50` | Movie x segment demand table |
-| `GET` | `/api/adaf/exposure-gaps?segment=0&opportunities_only=true&limit=50` | Demand vs simulated exposure |
-| `GET` | `/api/adaf/opportunities?limit=30` | Catalogue opportunities, popularity/demand quadrants, underserved segments and genres |
-| `GET` | `/api/adaf/evaluation` | Saved test-set comparison, ablations, leakage checks (`reports/adaf/evaluation.json`) |
+```bash
+cd backend-php && composer install && vendor/bin/phpstan analyse && vendor/bin/phpunit   # 8 tests
+cd frontend && npm ci && npm run lint && npm test -- --watch=false                        # 7 tests
+python -m pytest tests -q                                                                 # 55 tests
+docker compose up -d --build && bash tests/e2e/e2e.sh                                     # 22 E2E checks
+```
 
-The app validates identifiers, query ranges, genre values, and result limits; errors are returned as JSON. The development server binds to loopback only.
+## 4. Decoupled & combined CI/CD evidence
+
+| Pipeline | File | Trigger | Stages |
+| --- | --- | --- | --- |
+| 1 · Backend CI | [.github/workflows/backend-ci.yml](.github/workflows/backend-ci.yml) | changes under `backend-php/**` | checkout → setup-php 8.3 → `composer validate` → `composer install` → `php -l` → PHPStan (level 6) → PHPUnit (JUnit XML) → upload tarball + JUnit artifacts |
+| 2 · Frontend CI | [.github/workflows/frontend-ci.yml](.github/workflows/frontend-ci.yml) | changes under `frontend/**` | checkout → setup-node 24 → `npm ci` → `npm run lint` (tsc app + spec) → Vitest unit tests → `ng build` → upload `dist/` |
+| 3 · Integration & E2E gate | [.github/workflows/integration-e2e.yml](.github/workflows/integration-e2e.yml) | push/PR to `main`/`develop` | `docker compose up -d --build --wait` → `docker compose ps` → `tests/e2e/e2e.sh` (22 assertions) → tag `:latest` → **deploy job `needs: e2e`** → SSH to EC2, `git reset --hard origin/main`, `docker compose up -d --build` → public smoke test |
+| ML Service CI | [.github/workflows/ml-service-ci.yml](.github/workflows/ml-service-ci.yml) | changes under `api/**`, `dataset/**`, `models/**` | pytest (55 tests) |
+
+The E2E suite covers: gateway/ML health, UI served and proxying, CORS preflight, registration (incl. duplicate and bad-password cases), login and session lookup, catalogue listing and item detail prediction, SVD and ADAF-Rec recommendations, the SVD/KNN/ADAF comparison, segments, evaluation metrics, invalid-input handling, and authenticated result submission + persistence. Any failed assertion exits non-zero, which fails the `e2e` job and skips `deploy`.
+
+Green runs: see the [Actions tab](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions) and the screenshots in [docs/screenshots/](docs/screenshots/).
+
+## 5. AWS EC2 & Ansible proof-of-work
+
+AWS_SECTION_PLACEHOLDER
+
+### Ansible
+
+Control node: a throwaway `python:3.12-slim` container with `ansible-core 2.17` and the `community.docker` collection, mounted on the host Docker socket ([ansible/run_ansible.sh](ansible/run_ansible.sh)); the same script runs on the EC2 host.
+
+- [ansible/inventory.ini](ansible/inventory.ini) targets the three running containers through the `community.docker.docker_api` connection plugin.
+- [ansible/install_monitoring.yml](ansible/install_monitoring.yml) detects apt/apk, installs `net-tools` + `curl` only if missing, and verifies with `netstat -tln`. It uses `raw` because the Alpine nginx image has no Python.
+
+```bash
+docker compose up -d && bash ansible/run_ansible.sh
+```
+
+Output ([full log](ansible/ansible_output.log)) — first run changes the two Debian containers, the second run changes nothing (idempotent):
+
+```text
+PLAY RECAP (run 1)
+movielens-backend-php      : ok=4    changed=1    unreachable=0    failed=0
+movielens-frontend         : ok=4    changed=0    unreachable=0    failed=0
+movielens-ml-service       : ok=4    changed=1    unreachable=0    failed=0
+PLAY RECAP (run 2)
+movielens-backend-php      : ok=4    changed=0    unreachable=0    failed=0
+movielens-frontend         : ok=4    changed=0    unreachable=0    failed=0
+movielens-ml-service       : ok=4    changed=0    unreachable=0    failed=0
+```
+
+## 6. Research manuscript & citation
+
+- Compiled PDF: [paper/Journal_Manuscript.pdf](paper/Journal_Manuscript.pdf) · LaTeX source: [paper/main.tex](paper/main.tex), [paper/refs.bib](paper/refs.bib), [paper/figures/](paper/figures/) (Overleaf export: [paper/ADAF_Rec_paper_overleaf.zip](paper/ADAF_Rec_paper_overleaf.zip)).
+- Template: IEEE conference/journal template (`IEEEtran`), target venue *IEEE Access*.
+- The manuscript includes a dedicated section **"System Architecture, DevOps Pipeline & Reproducibility"**.
+
+```bibtex
+@article{janjua2026adafrec,
+  author  = {Tayyab Ahmed Janjua},
+  title   = {Loved by Some, Seen by Few: Audience-Demand-Aware Re-ranking for Surfacing Hidden Favourites in Movie Recommendation},
+  journal = {IEEE Access (submitted)},
+  year    = {2026}
+}
+```
 
 ## ADAF-Rec: Audience-Demand-Aware Recommendation
 
@@ -95,7 +189,7 @@ ADAF-Rec extends the existing SVD recommender. It finds movies that a taste segm
 ### Pipeline
 
 ```text
-u.data ratings (fitting split only)
+dataset/u.data ratings (fitting split only)
   -> Stage 1  user preference profiles     api/adaf/stages.py  build_user_profiles
   -> Stage 2  audience segmentation        segment_users / describe_segments
   -> Stage 3  segment demand + confidence  estimate_demand
@@ -207,7 +301,7 @@ All exposure metrics describe **simulated lists** and say nothing about real-wor
 - The serving artifact is fitted on all ratings, so the API's demand tables include ratings that the offline test held out. Only the offline experiments are leakage-controlled.
 - New users without ratings cannot be served by ADAF-Rec. Known users with fewer than 5 ratings use the global segment.
 
-### Train, evaluate and run ADAF-Rec
+
 
 From the repository root, with the virtual environment active:
 
@@ -233,47 +327,14 @@ Example request:
 Invoke-RestMethod -Uri http://127.0.0.1:5000/api/adaf/recommendations -Method Post -ContentType "application/json" -Body '{"user_id": 1, "limit": 5}'
 ```
 
-## Docker and Compose (Lab 13)
+### Train and evaluate ADAF-Rec
 
-`Dockerfile` (repository root) builds the Flask API image. It copies the code, data and pre-trained `models/` and `reports/`, and listens on `0.0.0.0:5000` via `FLASK_HOST`. `frontend/Dockerfile` runs the Angular dev server on `0.0.0.0:4200` and proxies `/api` to the `backend` Compose service (`frontend/proxy.docker.json`), so the browser never needs CORS. The two `.dockerignore` files keep `node_modules`, `.git`, virtual environments, the PDFs and `ml-100k/` out of the build contexts. Train the artifacts (above) before building, because the image copies them rather than training.
-
-```powershell
-docker compose up --build
+```bash
+python -m api.train_adaf            # fits models/adaf_rec.joblib
+python -m api.adaf.experiments      # validation tuning, test evaluation, charts -> reports/adaf/
 ```
 
-```powershell
-docker compose ps
-```
-
-```powershell
-docker compose down
-```
-
-Open <http://localhost:4200>. `.github/workflows/docker-build.yml` runs `docker compose build` on every push and pull request to `main`. A green run shows that both images build. It does not show that the model is accurate or that anything is deployed.
-
-## Tests and builds
-
-From the repository root:
-
-```powershell
-python -m pytest
-```
-
-From `frontend`:
-
-```powershell
-npm ci
-npm run build
-```
-
-`tests/test_adaf.py` covers all five ADAF-Rec stages, sparse and edge cases, metrics, API validation, persistence and an end-to-end pipeline run (about 30 seconds). GitHub Actions runs the Python API tests and Angular production build on pushes and pull requests. On pushes to `main`, it also deploys the static Angular build to GitHub Pages. Enable Pages for the repository and select **GitHub Actions** as the build and deployment source. The Pages deployment does not package or expose the Python model/API.
 
 ## Original Streamlit application
 
-The existing richer exploration app remains available from the repository root:
-
-```powershell
-streamlit run App.py
-```
-
-It provides existing-user and new-user recommendations, rating prediction, item-factor similarity, genre/year filters, and held-out evaluation charts.
+The original exploratory Streamlit app is kept for reference: `pip install -r Requirements.txt && streamlit run App.py` (reads `dataset/u.data` and `dataset/movielens_100k.csv`).

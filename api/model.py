@@ -7,7 +7,8 @@ from surprise import Dataset, Reader, SVD, dump
 
 
 BASE_DIR = Path(__file__).resolve().parents[1]
-RATINGS_PATH = BASE_DIR / "u.data"
+DATA_DIR = BASE_DIR / "dataset"
+RATINGS_PATH = DATA_DIR / "u.data"
 ARTIFACT_PATH = BASE_DIR / "models" / "movielens_svd"
 SVD_PARAMS = {
     "n_factors": 100,

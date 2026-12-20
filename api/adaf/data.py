@@ -9,7 +9,7 @@ import pandas as pd
 
 from api.model import BASE_DIR, load_ratings
 
-MOVIES_PATH = BASE_DIR / "movielens_100k.csv"
+MOVIES_PATH = BASE_DIR / "dataset" / "movielens_100k.csv"
 LIKE_THRESHOLD = 4  # positive feedback: rating >= 4 on the 1-5 MovieLens scale
 SPLIT_SEED = 42  # only used to break exact timestamp ties deterministically
 

@@ -1,0 +1,71 @@
+name: Backend CI (PHP)
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths: ["backend-php/**", ".github/workflows/backend-ci.yml"]
+  pull_request:
+    paths: ["backend-php/**", ".github/workflows/backend-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend-php
+
+jobs:
+  php:
+    name: Composer, lint, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_sqlite, curl, json
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: backend-php/vendor
+          key: composer-${{ hashFiles('backend-php/composer.lock') }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check (php -l)
+        run: find src public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Static analysis (PHPStan level 6)
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
+
+      - name: Unit tests (PHPUnit)
+        run: vendor/bin/phpunit
+
+      - name: Package build artifact
+        if: always()
+        run: |
+          mkdir -p build
+          tar -czf build/backend-php.tar.gz composer.json composer.lock src public
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: |
+            backend-php/build/backend-php.tar.gz
+            backend-php/build/junit.xml

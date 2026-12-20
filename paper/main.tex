@@ -1,0 +1,551 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{Loved by Some, Seen by Few: Audience-Demand-Aware Re-ranking for Surfacing Hidden Favourites in Movie Recommendation}
+
+\author{\IEEEauthorblockN{Tayyab Ahmed Janjua}
+\IEEEauthorblockA{BSSE-7B, Roll No.\ 231736\\
+Department of Creative Technologies\\
+Air University, Islamabad, Pakistan}}
+
+\maketitle
+
+\begin{abstract}
+Every movie platform has hidden favourites: films that a particular group of viewers consistently loves, yet that
+almost never appear in anyone's recommendation list. Classic collaborative filtering does not notice them. It asks
+``what will this user rate highly?'', but never ``who is this movie actually for, and are they ever shown it?''. This
+paper introduces \textbf{ADAF-Rec} (Audience-Demand-Aware Recommendation Framework), which adds that question to a
+standard Singular Value Decomposition (SVD) recommender. ADAF-Rec works in five connected stages. It (1) models each
+user's genre preferences, (2) groups users into taste-based audience segments, (3) estimates how strongly each
+segment likes each movie using a Bayesian model with explicit confidence, (4) measures how rarely those movies appear
+in the segment's recommendation lists, and (5) gently re-ranks SVD's output to promote movies that are both clearly
+wanted and clearly overlooked. The key safeguard is evidence: a movie is promoted only when there is statistically
+credible proof that its audience likes it, never just because it is obscure. On a leakage-free temporal split of
+MovieLens~100K, ADAF-Rec improves NDCG@10 by 1.3\% over SVD while raising the share of recommendation slots given to
+high-demand, low-popularity movies from 8.5\% to 10.2\% and lifting demand--exposure alignment from 0.30 to 0.51.
+Ablation experiments show that removing the confidence safeguard widens long-tail coverage but costs up to 8\% of
+ranking quality, which confirms that \emph{evidence, not obscurity,} should decide what gets promoted. The complete
+system is delivered as a tested, containerised full-stack application.
+\end{abstract}
+
+\begin{IEEEkeywords}
+recommender systems, collaborative filtering, popularity bias, audience segmentation, Bayesian demand estimation,
+exposure gap, re-ranking, MovieLens
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+Recommendation systems quietly decide much of what we watch, read and buy. On a movie platform, the few titles shown
+on a user's home screen often decide what gets watched at all. Collaborative filtering (CF) methods, such as
+matrix-factorisation SVD~\cite{koren2009mf} and neighbourhood-based KNN~\cite{herlocker1999}, remain the workhorses
+behind these lists. A recent large-scale comparison by Rajesh and Kumar~\cite{rajesh2025cf} confirms that, although
+neural and graph models win on very large datasets, SVD and KNN stay competitive, simple and interpretable on smaller
+ones such as MovieLens~100K~\cite{harper2015movielens}.
+
+These models share a well-known blind spot: \emph{popularity bias}. They tend to recommend the same small set of
+well-known titles again and again, while most of the catalogue is rarely seen~\cite{steck2011,abdollahpouri2017,klimashevskaia2024survey}.
+The problem is not limited to classic models. Chitla et al.~\cite{chitla2025bias} show that even large language model
+recommenders repeatedly suggest blockbusters such as \emph{Star Wars} or \emph{Toy Story}, regardless of a user's own
+history.
+
+Most existing fixes push back against popularity directly: they boost items \emph{because} they are unpopular. That
+creates a new problem. Low popularity is not evidence that anyone wants a movie. Some little-known films are
+overlooked gems; many are simply not very good. Promoting them blindly trades one bias for another and hurts
+recommendation quality.
+
+We argue for a more careful question: \emph{which movies are genuinely loved by a specific audience, yet rarely shown
+to that audience?} Consider a mid-budget family film that viewers who enjoy animation rate 4 or 5 stars nearly
+80\% of the time. If those same viewers almost never see it in their top-10 lists, the platform is failing both the
+film and its audience. We call this mismatch an \emph{exposure gap}, and we close it only when the evidence of demand
+is statistically credible.
+
+To put this idea into practice, we propose \textbf{ADAF-Rec}, a five-stage framework built on top of an existing SVD
+recommender. Our main contributions are:
+\begin{enumerate}
+\item \textbf{An audience-centred view of popularity bias.} Instead of asking whether a movie is popular, we ask
+whether a particular audience segment demonstrably wants it and whether it reaches them.
+\item \textbf{Confidence-aware demand estimation.} An empirical-Bayes Beta-Binomial model separates
+\emph{strong}, \emph{potential}, \emph{weak} and \emph{insufficient-evidence} demand, so that a movie with two
+enthusiastic ratings is never mistaken for a proven favourite.
+\item \textbf{A fair way to compare demand with exposure.} Demand and exposure live on very different numeric scales.
+We compare them on a common percentile scale within each audience segment, which controls for segment size, list
+length and item availability.
+\item \textbf{Honest, leakage-free evaluation.} We compare against SVD and user KNN, run six ablations and a
+sensitivity analysis, and identify concrete catalogue opportunities. The full system is released as a tested,
+containerised web application.
+\end{enumerate}
+
+% =====================================================================
+\section{Related Work}
+
+\subsection{Collaborative Filtering Recommenders}
+Collaborative filtering predicts a user's preferences from the behaviour of similar users or items. Memory-based
+methods such as user KNN~\cite{herlocker1999} find similar users directly, while model-based methods such as
+SVD~\cite{koren2009mf} learn compact latent factors for users and movies. Rajesh and Kumar~\cite{rajesh2025cf}
+compare KNN variants, SVD, SVD++, co-clustering and neural and graph models (NCF, DeepFM, LightGCN) on MovieLens
+100K, 1M and 25M. They find that neural and graph approaches improve ranking by up to 15\% on large datasets, while
+KNN and SVD remain strong choices for smaller datasets and low-resource settings. We follow this recommendation and
+use SVD as the relevance engine of ADAF-Rec, implemented with the Surprise library~\cite{hug2020surprise}.
+
+\subsection{Popularity Bias in Recommender Systems}
+Popularity bias is usually understood as an \emph{exposure} problem: a few items receive most of the attention in
+the lists shown to users~\cite{klimashevskaia2024survey}. Steck~\cite{steck2011} shows how item popularity distorts
+both recommendation and its evaluation, and Abdollahpouri et al.~\cite{abdollahpouri2017} add a regulariser that
+encourages long-tail items in learning-to-rank. Chitla et al.~\cite{chitla2025bias} study the same problem for LLM
+recommenders on MovieLens~100K. They rebalance training data with popularity-capped sampling and apply Direct
+Preference Optimization, using long-tail liked items as preferred responses. Singh and Joachims~\cite{singh2018fairness}
+formalise \emph{fairness of exposure}, the idea that exposure should follow merit.
+
+\subsection{Research Gap}
+Most of these methods measure merit or demand \emph{globally}, and many treat low popularity itself as the signal to
+boost. None of the studies above asks which \emph{audience segment} values an item, how certain that judgement is, or
+whether the item actually reaches that segment. ADAF-Rec fills this gap by combining audience segmentation, Bayesian
+demand with explicit uncertainty, and segment-level exposure analysis in one pipeline.
+
+% =====================================================================
+\section{Problem Formulation}
+Let $\mathcal{U}$ be the set of users, $\mathcal{I}$ the set of movies, and $r_{ui}\in\{1,\dots,5\}$ the rating user
+$u$ gave movie $i$. We call a rating \emph{positive} when $r_{ui}\ge 4$. A baseline recommender produces, for every user,
+a top-$K$ list $L_u$ of movies the user has not yet rated.
+
+Our goal is to re-rank these lists so that they:
+\begin{enumerate}
+\item stay \textbf{relevant} to each individual user;
+\item give more exposure to movies that a user's \textbf{audience segment} credibly wants but rarely sees;
+\item \textbf{never} promote a movie on weak or missing evidence.
+\end{enumerate}
+In short, we want to find the movies that are ``loved by some, but seen by few'', and only promote them when the love
+is real.
+
+% =====================================================================
+\section{Proposed Methodology: ADAF-Rec}
+ADAF-Rec turns this goal into five connected stages (Fig.~\ref{fig:pipeline}). All stages use the same training data,
+the same users and the same candidate movies, so their outputs can be combined consistently.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.92\columnwidth}{\centering\small
+\textbf{Ratings} $\rightarrow$ \textbf{1.} Who likes what? (preference profiles) $\rightarrow$ \textbf{2.} Who is
+similar? (audience segments) $\rightarrow$ \textbf{3.} What does each audience love? (demand + confidence)
+$\rightarrow$ \textbf{4.} What are they missing? (exposure gaps) $\rightarrow$ \textbf{5.} Fix the list
+(confidence-aware re-ranking) $\rightarrow$ \textbf{Explained recommendations}}}
+\caption{The five stages of ADAF-Rec.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Stage 1 -- Who Likes What? (User Preference Modelling)}
+SVD~\cite{koren2009mf} predicts a user's rating as
+$\hat r_{ui}=\mu+b_u+b_i+\mathbf{p}_u^{\top}\mathbf{q}_i$, using 100 latent factors, 20 epochs, a learning rate of
+0.005, a regularisation of 0.02 and random seed 42. This prediction is ADAF-Rec's measure of personal relevance.
+
+To understand taste at the audience level, we also describe each user with two simple, interpretable signals over the
+$G=21$ genres that have at least 30 movies:
+\begin{itemize}
+\item \textbf{Genre share} $s_{ug}$: how much of the user's viewing falls in genre $g$. A movie with several genres
+splits one unit of activity evenly across them.
+\item \textbf{Genre affinity} $a_{ug}=\sum_{i\in g}(r_{ui}-\bar r_u)/(n_{ug}+\lambda)$ with $\lambda=5$: whether the user
+rates the genre above or below their own average. The term $\lambda$ works like five neutral ``imaginary'' ratings,
+so one lucky rating cannot create an extreme preference.
+\end{itemize}
+
+\subsection{Stage 2 -- Who Is Similar? (Audience Segmentation)}
+The standardised features $[\mathbf{s}_u,\mathbf{a}_u]$ are clustered with K-Means~\cite{lloyd1982}
+(10 initialisations, seed 42) on users with at least five ratings. The number of segments
+$k\in\{3,\dots,8\}$ is chosen automatically by silhouette score~\cite{rousseeuw1987}, rejecting any $k$ that creates a
+segment smaller than 3\% of users. Users with fewer than five ratings join a global ``all users'' segment.
+
+Segment names are not invented. A genre appears in a segment's name only if the segment watches it at least
+$1.15\times$ more than average \emph{and} does not rate it below its own average.
+
+\subsection{Stage 3 -- What Does Each Audience Love? (Demand Estimation)}
+For movie $i$ and segment $s$, let $n_{is}$ be the number of ratings from that segment and $k_{is}$ the number of
+positive ones. \emph{Demand} is the probability that a member of the segment rates the movie positively.
+
+The naive estimate $k_{is}/n_{is}$ is unreliable for small $n_{is}$. For example, two ratings out of two gives a
+``perfect'' 100\%. We therefore use a Beta-Binomial model whose prior is learned from each segment's own data
+(empirical Bayes). The prior mean is the segment's overall positive rate $\mu_s=\sum_i k_{is}/\sum_i n_{is}$. The prior
+strength $\kappa_s$ is estimated by the method of moments:
+\begin{equation}
+\tau_s^2=\max\!\big(\mathrm{Var}(k_{is}/n_{is})-\mu_s(1-\mu_s)\,\overline{1/n_{is}},\,10^{-4}\big),\quad
+\kappa_s=\frac{\mu_s(1-\mu_s)}{\tau_s^2}-1,
+\end{equation}
+computed over movies with $n_{is}\ge n_{\min}=5$ and clipped to $[2,200]$. Each movie then has the posterior
+$\mathrm{Beta}(k_{is}+\kappa_s\mu_s,\;n_{is}-k_{is}+\kappa_s(1-\mu_s))$. From it we take:
+\begin{itemize}
+\item the posterior mean $D_{is}$ (smoothed demand);
+\item the 5th percentile $D^{\mathrm{LCB}}_{is}$, a cautious ``at least this much'' estimate that we call
+\emph{confidence-adjusted demand};
+\item the evidence weight $c_{is}=n_{is}/(n_{is}+\kappa_s)$, which says how much the movie's own ratings count.
+\end{itemize}
+The Wilson score bound~\cite{wilson1927} is also reported for comparison.
+
+Every (movie, segment) pair receives one of four labels:
+\begin{itemize}
+\item \textbf{Strong}: $D^{\mathrm{LCB}}_{is}>\mu_s$, i.e.\ we are at least 95\% sure the movie beats the segment's
+usual positive rate.
+\item \textbf{Potential}: $D_{is}>\mu_s$, but the evidence is not yet conclusive.
+\item \textbf{Weak}: the movie is no better than average for this segment.
+\item \textbf{Insufficient evidence}: fewer than $n_{\min}$ ratings.
+\end{itemize}
+A movie that nobody in a segment has rated is labelled \emph{insufficient evidence}. It is never treated as
+``nobody wants this''.
+
+\subsection{Stage 4 -- What Are They Missing? (Exposure-Gap Detection)}
+MovieLens does not record which movies users were actually shown, so exposure is \emph{simulated}. We generate SVD's
+top-10 list for every user over all the movies they have not rated, and measure
+\begin{equation}
+E_{is}=\frac{|\{u\in s : i\in L_u\}|}{|\{u\in s : i \text{ is a candidate for } u\}|},
+\end{equation}
+the share of eligible segment members who see movie $i$ in their list. Dividing by \emph{eligible} users accounts for
+segment size and for the fact that a movie cannot be recommended to someone who has already rated it.
+
+Demand and exposure cannot be subtracted directly. Demand is a probability around 0.5, while exposure is around
+$10/1{,}600\approx 0.006$. We therefore rank both quantities within each segment, over movies with enough evidence, and
+compare their percentiles:
+\begin{equation}
+\mathrm{Gap}_{is}=\mathrm{pct}_s\!\big(D^{\mathrm{LCB}}_{is}\big)-\mathrm{pct}_s\!\big(E_{is}\big)\in[-1,1].
+\end{equation}
+A large positive gap means ``among the most loved, but among the least shown''. A movie becomes an
+\emph{opportunity} for a segment when its demand is strong, $\mathrm{Gap}_{is}\ge 0.5$, and its exposure is at or below
+the segment median.
+
+\subsection{Stage 5 -- Fix the List (Confidence-Aware Re-ranking)}
+Finally, for user $u$ in segment $s$, every unseen movie receives
+\begin{equation}
+\mathrm{score}_{ui}=w_r\,\tilde r_{ui}+w_d\,\mathrm{pct}_s(D^{\mathrm{LCB}}_{is})+w_g\,
+\mathbb{1}[\text{strong}]\,c_{is}\max(\mathrm{Gap}_{is},0),
+\end{equation}
+where $\tilde r_{ui}$ is the user's SVD prediction scaled to $[0,1]$ and $w_r=1-w_d-w_g\ge 0.5$. Each term plays a
+clear role:
+\begin{itemize}
+\item \textbf{Relevance} ($w_r$) keeps the list personal, and always holds at least half of the score.
+\item \textbf{Demand} ($w_d$) rewards movies that the user's audience reliably enjoys.
+\item \textbf{Exposure gap} ($w_g$) lifts overlooked favourites, but \emph{only} when demand is strong, and in
+proportion to how much evidence supports it.
+\end{itemize}
+Movies the user has already rated are always excluded. Every recommendation comes with a plain-language explanation
+generated from these numbers, for example: ``26 of 33 viewers in your audience rated this 4+ stars (79\% versus a 53\%
+average), but it appears in very few of their recommendation lists.''
+
+\subsection{Catalogue Opportunity Analysis}
+Beyond individual lists, ADAF-Rec reports which movies the whole catalogue is under-serving, using an opportunity
+score
+\begin{equation}
+O_{is}=\max(\mathrm{Gap}_{is},0)\cdot c_{is}\cdot\max\!\big(0,(D^{\mathrm{LCB}}_{is}-\mu_s)/(1-\mu_s)\big).
+\end{equation}
+It also places every movie in a popularity--demand quadrant, where ``popular'' means among the 20\% most-rated movies:
+\begin{itemize}
+\item low or high popularity, crossed with
+\item low or high demand,
+\end{itemize}
+plus a separate \emph{insufficient evidence} class.
+
+% =====================================================================
+\section{Experimental Setup}\label{sec:setup}
+
+\subsection{Dataset}
+We use MovieLens~100K~\cite{harper2015movielens}: 100{,}000 ratings from 943 users on 1{,}682 movies, with genre
+metadata.
+
+\subsection{A Leakage-Free Split}
+To mimic real use, where a system only knows the past, we split each user's ratings by time:
+\begin{itemize}
+\item the oldest 70\% form the training set (70{,}771 ratings);
+\item the next 10\% form the validation set (9{,}596 ratings);
+\item the most recent 20\% form the test set (19{,}633 ratings).
+\end{itemize}
+All five stages and all weights are tuned using train and validation only. For the final run, everything is refitted
+on train+validation and evaluated once on test. Automated checks confirm that no (user, movie) pair is shared across
+splits and that no training rating is newer than a held-out one.
+
+\subsection{Tuning Rule}
+We search $w_d,w_g\in\{0,0.05,\dots,0.3\}$ with $w_d+w_g\le 0.5$. We pick the setting with the best validation
+long-tail coverage that keeps NDCG@10 within 2\% of SVD. In other words, we only accept diversity that does not cost
+relevance. Every ablation is tuned with the same rule.
+
+\subsection{Baselines and Ablations}
+We compare against the existing \textbf{SVD} and \textbf{user-based cosine KNN} models and against six ablations:
+\begin{itemize}
+\item SVD + raw demand ($k/n$, no confidence);
+\item SVD + raw gap (no evidence filter);
+\item SVD + confidence-aware demand;
+\item SVD + confidence-aware gap;
+\item ADAF-Rec without confidence (raw demand + raw gap);
+\item the complete ADAF-Rec.
+\end{itemize}
+
+\subsection{Metrics}
+A test movie counts as relevant if the user rated it 4 or higher. Candidates are all movies the user has not rated in
+the training data, and lists contain $K=10$ movies.
+\begin{itemize}
+\item \textbf{Ranking quality:} Precision, Recall, F1 and NDCG@10~\cite{jarvelin2002}, and per-user ranking AUC.
+\item \textbf{Rating accuracy} (rating predictors only): RMSE, MAE and ROC-AUC.
+\item \textbf{Catalogue health:} catalogue coverage, long-tail coverage and share, average popularity of recommended
+movies, intra-list diversity~\cite{ziegler2005} and the exposure Gini coefficient.
+\item \textbf{Audience exposure} (on simulated lists):
+  \begin{itemize}
+  \item demand--exposure alignment: Spearman $\rho$ between demand and exposure within each segment;
+  \item segment disparity: how unevenly segments are served the movies they love;
+  \item HDLP share: the share of slots given to high-demand, low-popularity movies.
+  \end{itemize}
+\end{itemize}
+
+% =====================================================================
+\section{Results and Analysis}
+
+\subsection{What Audiences Did We Find?}
+The silhouette criterion selected three audience segments:
+\begin{itemize}
+\item a \emph{Documentary/Biography-oriented} audience (387 users);
+\item an \emph{Animation/Family-oriented} audience (314 users);
+\item a \emph{Mystery/Thriller-oriented} audience (242 users).
+\end{itemize}
+The silhouette values are modest (0.065), so these are best read as broad taste tendencies rather than sharply
+separated groups, which is typical for real rating data.
+
+\subsection{Does ADAF-Rec Help?}
+Table~\ref{tab:results} and Fig.~\ref{fig:comparison} summarise the test results.
+
+\begin{table*}[t]
+\centering
+\caption{Test results on the temporal split ($K=10$). HDLP = high-demand, low-popularity movies. Avg.\ pop.\ = average
+number of training ratings of recommended movies (lower = less mainstream).}
+\label{tab:results}
+\begin{tabular}{lccccccccc}
+\toprule
+Method & NDCG & P@10 & R@10 & Rank AUC & Coverage & Tail cov. & LT share & Avg.\ pop. & HDLP share\\
+\midrule
+SVD                         & 0.0544 & 0.0449 & 0.0375 & 0.697 & 16.3\% & 7.8\%  & 16.6\% & 172.0 & 8.5\%\\
+User KNN                    & 0.0005 & 0.0007 & 0.0003 & 0.695 & 2.8\%  & 3.1\%  & 99.9\% & 1.3   & 0.03\%\\
+SVD + raw demand            & 0.0537 & 0.0447 & 0.0371 & 0.698 & 15.1\% & 6.8\%  & 16.8\% & 171.5 & 9.0\%\\
+SVD + raw gap               & 0.0515 & 0.0422 & 0.0359 & 0.692 & 22.5\% & 12.7\% & 24.6\% & 158.7 & 9.4\%\\
+SVD + conf.\ demand         & 0.0556 & 0.0455 & 0.0375 & 0.698 & 14.6\% & 6.1\%  & 14.2\% & 178.5 & 8.7\%\\
+SVD + conf.\ gap            & 0.0551 & 0.0455 & 0.0381 & 0.695 & 17.2\% & 7.5\%  & 16.7\% & 173.4 & 10.2\%\\
+ADAF-Rec w/o confidence     & 0.0500 & 0.0409 & 0.0343 & 0.693 & 22.1\% & 12.7\% & 26.2\% & 155.8 & 9.9\%\\
+\textbf{ADAF-Rec}           & \textbf{0.0551} & \textbf{0.0455} & \textbf{0.0381} & 0.695 & 17.2\% & 7.5\% & 16.7\% & 173.4 & \textbf{10.2\%}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{comparison.png}
+\caption{Test-set comparison of the baselines and ablations.}
+\label{fig:comparison}
+\end{figure}
+
+\textbf{Relevance is preserved, and slightly improved.} Compared with SVD, ADAF-Rec raises NDCG@10 by 1.3\%,
+Precision@10 by 1.3\% and Recall@10 by 1.6\%, and F1@10 rises from 0.0355 to 0.0360. Promoting audience favourites
+does not hurt personal relevance. On rating prediction, SVD beats KNN (RMSE 0.986 vs.\ 1.070; MAE 0.781 vs.\ 0.850;
+ROC-AUC 0.784 vs.\ 0.735). ADAF-Rec does not change SVD's rating predictions, so these metrics do not apply to it.
+
+\textbf{Hidden favourites get seen.} Compared with SVD, ADAF-Rec:
+\begin{itemize}
+\item gives 10.2\% of slots to high-demand, low-popularity movies instead of 8.5\%, a 20\% relative increase;
+\item recommends 69 distinct such movies instead of 53;
+\item raises demand--exposure alignment from 0.30 to 0.51, so what audiences love is now much better reflected in what
+they are shown;
+\item increases catalogue coverage (16.3\% $\rightarrow$ 17.2\%);
+\item reduces exposure inequality (Gini 0.967 $\rightarrow$ 0.959) and cross-segment disparity
+(0.58 $\rightarrow$ 0.52).
+\end{itemize}
+Long-tail coverage dips slightly (7.8\% $\rightarrow$ 7.5\%), because ADAF-Rec promotes what is \emph{wanted}, not merely
+what is rare.
+
+\textbf{Why confidence matters.} The ablations tell the clearest story. Variants without the confidence safeguard
+reach the widest long-tail coverage (12.7\%), but lose 5.3--8.1\% of NDCG@10. They promote movies with only one or two
+enthusiastic ratings. With the Bayesian lower bound in place, ADAF-Rec keeps the exposure gains and protects relevance.
+Put simply, \emph{boosting obscurity hurts users, while boosting evidence helps them}.
+
+\textbf{What the tuning chose.} Validation selected $w_d=0$ and $w_g=0.15$. A separate demand bonus did not add
+coverage within the 2\% relevance budget, so the final ADAF-Rec ranks the same way as ``SVD + confidence-aware gap''.
+Demand still decides \emph{which} movies are allowed to receive the gap boost, and by how much.
+
+\textbf{A note on KNN.} Plain user KNN performs poorly for top-10 ranking. Its lists fill up with movies that only one
+or two similar users rated 5 stars (average popularity 1.3 ratings). This is an extreme example of exactly the
+low-evidence promotion that ADAF-Rec is designed to avoid.
+
+\subsection{Who Benefits?}
+Per-segment NDCG@10 moves from SVD to ADAF-Rec as follows:
+\begin{itemize}
+\item Animation/Family audience: 0.049 $\rightarrow$ 0.053;
+\item Mystery/Thriller audience: 0.0275 $\rightarrow$ 0.0278;
+\item Documentary/Biography audience: 0.075 $\rightarrow$ 0.073.
+\end{itemize}
+The method is also stable. Changing the minimum-evidence threshold $n_{\min}$ from 3 to 20 moves validation NDCG@10 only
+between 0.0330 and 0.0336, while the number of detected opportunities falls from 42 to 13, as expected for a stricter
+evidence bar (Fig.~\ref{fig:sensitivity}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{sensitivity.png}
+\caption{Validation sensitivity of NDCG@10 and tail coverage to the demand weight $w_d$ and gap weight $w_g$.}
+\label{fig:sensitivity}
+\end{figure}
+
+\subsection{Catalogue Opportunities}
+ADAF-Rec identified 37 credible (movie, audience) opportunities involving 34 distinct movies. Across the catalogue, the
+popularity--demand quadrants contain:
+\begin{itemize}
+\item 75 low-popularity, high-demand movies (the hidden favourites);
+\item 170 high-popularity, high-demand movies;
+\item 730 low-popularity, low-demand movies;
+\item 153 high-popularity, low-demand movies;
+\item 484 movies with insufficient evidence.
+\end{itemize}
+Most unpopular movies therefore do \emph{not} show credible demand. This is direct evidence that ``boost the long
+tail'' is the wrong rule, and that ``boost what the evidence supports'' is the right one.
+
+% =====================================================================
+\section{System Architecture, DevOps Pipeline \& Reproducibility}\label{sec:devops}
+To make every number in this paper reproducible with a single command, ADAF-Rec is delivered as a three-tier,
+containerised application with decoupled and combined CI/CD pipelines, cloud hosting on AWS EC2 and Ansible-based
+configuration management. All code, data and pipelines are public at
+\url{https://github.com/231736-Tayyab/Movies-Dataset-Analysis}.
+
+\subsection{Multi-Technology Architecture}
+The system has three services on one user-defined Docker bridge network (Fig.~\ref{fig:arch}).
+(i)~An \textbf{Angular~21} single-page UI, compiled to a static bundle and served by nginx, which reverse-proxies
+\texttt{/api/} to the gateway. (ii)~A \textbf{PHP~8.3 API gateway} (Apache, Composer-managed, PSR-4) that owns
+user registration and login (bcrypt hashes, 256-bit bearer-token sessions), result submissions persisted in SQLite,
+CORS policy, health aggregation and request orchestration. (iii)~A \textbf{Python~3.12 Flask inference microservice}
+that loads the persisted SVD and ADAF-Rec artefacts once per process and serves catalogue, rating prediction,
+SVD/KNN/ADAF-Rec recommendation, segment, demand, exposure-gap and evaluation endpoints. Research endpoints are
+forwarded by PHP to the ML service over the Docker network; the ML service is never published on the host.
+When a signed-in user submits a movie, PHP calls the ML service for the prediction and stores the result, so business
+logic and the research model operate as one workflow.
+
+\begin{figure}[t]
+\centering
+\setlength{\fboxsep}{4pt}
+\fbox{\parbox{0.92\columnwidth}{\centering\small
+Browser $\rightarrow$ \textbf{frontend} (Angular + nginx, :80)\\[2pt]
+$\downarrow$ \texttt{/api/*} reverse proxy\\[2pt]
+\textbf{backend-php} (PHP 8.3 + Apache, :8080) --- auth, sessions, submissions (SQLite), CORS\\[2pt]
+$\downarrow$ HTTP on bridge network \texttt{adafnet}\\[2pt]
+\textbf{ml-service} (Python 3.12, Flask, Surprise SVD + ADAF-Rec, internal :5000)}}
+\caption{Deployed three-tier architecture.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Containerisation}
+Each tier has its own Dockerfile and \texttt{.dockerignore} (excluding \texttt{vendor/}, \texttt{node\_modules/},
+virtual environments, caches and \texttt{.env} files). The PHP image installs production dependencies in a
+\texttt{composer:2} build stage; the frontend image builds the Angular bundle in \texttt{node:24-alpine} and ships only
+static files in \texttt{nginx:1.27-alpine}. Images are tagged semantically
+(\texttt{tayyab/movielens-<service>:1.0.0}) and additionally as \texttt{:latest} by the integration pipeline.
+A root \texttt{compose.yaml} defines the services, health checks, start-up ordering
+(\texttt{depends\_on: service\_healthy}), a named volume for the SQLite database and all runtime configuration through
+\texttt{.env} variables documented in \texttt{.env.example}. The whole platform builds and starts with
+\texttt{docker compose up -d --build}.
+
+\subsection{Decoupled and Combined CI/CD}
+Three GitHub Actions workflows enforce quality (Table~\ref{tab:ci}). The backend and frontend pipelines are
+path-filtered on \texttt{backend-php/**} and \texttt{frontend/**}, so a failure in one tier is reported only by its
+own pipeline. The third, combined pipeline starts every container with Docker Compose and runs a 22-assertion
+end-to-end suite (\texttt{tests/e2e/e2e.sh}) covering health, UI delivery and proxying, CORS pre-flight,
+registration, login and session lookup, catalogue listing, item prediction, SVD and ADAF-Rec recommendations, the
+SVD/KNN/ADAF-Rec comparison, segments, evaluation metrics, invalid-input handling and authenticated result
+submission. The deployment job declares \texttt{needs: e2e}, so any failed assertion blocks deployment to EC2.
+A fourth path-filtered workflow runs the 55 Python tests of the research code.
+
+\begin{table}[t]
+\centering
+\caption{CI/CD pipelines}
+\label{tab:ci}
+\small
+\begin{tabular}{@{}p{0.23\columnwidth}p{0.69\columnwidth}@{}}
+\toprule
+Pipeline & Stages \\
+\midrule
+Backend CI & setup-php 8.3, \texttt{composer install}, \texttt{php -l}, PHPStan (level 6), PHPUnit (8 tests), artefact upload \\
+Frontend CI & setup-node 24, \texttt{npm ci}, TypeScript lint, Vitest unit tests (7), production build, artefact upload \\
+Integration \& E2E & \texttt{docker compose up --build --wait}, 22 E2E assertions, \texttt{:latest} tagging, gated SSH deployment to EC2 and public smoke test \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AWS EC2 Deployment}
+EC2_DEPLOYMENT_PARAGRAPH
+
+\subsection{Configuration Management with Ansible}
+An inventory (\texttt{ansible/inventory.ini}) addresses the three running containers through the
+\texttt{community.docker.docker\_api} connection plugin, and an idempotent playbook
+(\texttt{ansible/install\_monitoring.yml}) detects each container's package manager (apt or apk), installs
+\texttt{net-tools} and \texttt{curl} only when missing, and verifies them with \texttt{netstat}. Because the Alpine
+nginx image ships without Python, the playbook uses the \texttt{raw} module. The first run reports
+\texttt{changed=1} for the two Debian-based containers and \texttt{changed=0} for the Alpine container, which
+already provides the tools; a second run reports \texttt{changed=0} for all three, demonstrating idempotence.
+
+\subsection{Reproducing the Results}
+The experiments are deterministic (seed 42). \texttt{python -m api.adaf.experiments} regenerates every table and
+figure in Sections~\ref{sec:setup}--\ref{sec:devops} from \texttt{dataset/} in about two minutes, and
+\texttt{python -m api.train\_adaf} rebuilds the serving artefact used by the deployed service.
+
+\section{Discussion}
+ADAF-Rec changes the popularity-bias question from ``how popular is this movie?'' to ``who is this movie for, and do they
+ever see it?''. Three practical lessons follow from our experiments:
+\begin{itemize}
+\item \textbf{Evidence beats obscurity.} Confidence gating is what lets ADAF-Rec improve exposure without sacrificing
+relevance.
+\item \textbf{Audiences make bias visible.} Segment-level analysis reveals under-served groups and genres that global
+popularity statistics hide.
+\item \textbf{Explanations build trust.} Because every promotion is backed by concrete numbers, users and catalogue
+managers can see exactly \emph{why} a movie was suggested.
+\end{itemize}
+
+\textbf{System and reproducibility.} The framework is implemented in Python with pandas, NumPy, scikit-learn and
+Surprise:
+\begin{itemize}
+\item A Flask REST API serves the original SVD endpoints and seven ADAF-Rec endpoints (explained recommendations,
+three-way comparison, segments, demand, exposure gaps, opportunities and evaluation).
+\item An Angular dashboard and a Streamlit app display all results from live model output.
+\item Training is separate from inference: the five stages are fitted once and saved, and the API loads them at
+startup.
+\item 55 Python tests and 5 Angular tests verify the system.
+\end{itemize}
+The API and frontend are containerised with Docker~\cite{merkel2014docker} and orchestrated with Docker Compose. GitHub
+Actions automatically runs the tests, builds the Docker images and deploys the frontend on every push. A successful
+build confirms that the system builds and runs reproducibly; it is not, by itself, proof of model accuracy or
+production readiness.
+
+\textbf{Limitations.}
+\begin{itemize}
+\item MovieLens~100K is small and dated, and ``liking'' is approximated by a rating of 4 or more.
+\item Exposure is simulated from our own SVD lists, not from logs of what users were actually shown, so real-world
+exposure fairness is not measured.
+\item Results come from a single temporal split without significance testing, and the improvements are modest.
+\item Audience segments are only weakly separated.
+\item Brand-new users with no ratings cannot be served. Users with fewer than five ratings fall back to a global
+segment.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion and Future Work}
+Good recommendations should not only predict what a user will like; they should also make sure that movies an audience
+truly loves actually reach that audience. ADAF-Rec achieves this by combining audience segmentation, Bayesian demand
+with explicit confidence, and exposure-gap detection on top of a standard SVD recommender. On MovieLens~100K, it gives
+hidden favourites more exposure, aligns what audiences are shown with what they love, and slightly \emph{improves}
+ranking accuracy. The ablations deliver the central lesson: promote evidence, not obscurity.
+
+Future work will:
+\begin{itemize}
+\item repeat the experiments over multiple splits with significance testing;
+\item scale to MovieLens~1M and 25M;
+\item replace SVD with stronger neural or graph relevance models~\cite{rajesh2025cf};
+\item model position-aware exposure;
+\item validate ADAF-Rec against real impression logs.
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

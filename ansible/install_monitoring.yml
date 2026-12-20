@@ -1,0 +1,36 @@
+---
+# Idempotently installs and verifies a standard diagnostic toolkit (net-tools: netstat,
+# plus curl) in every running container, whatever its base image (Debian/apt or Alpine/apk).
+# Uses `raw` because the Alpine nginx image ships without Python.
+- name: Install monitoring/diagnostic packages in all application containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    packages: "net-tools curl"
+  tasks:
+    - name: Detect package manager
+      ansible.builtin.raw: "command -v apk >/dev/null && echo apk || echo apt"
+      register: pm
+      changed_when: false
+
+    - name: Install packages only if missing (idempotent)
+      ansible.builtin.raw: |
+        if command -v netstat >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+          echo ALREADY_INSTALLED
+        elif [ "{{ pm.stdout | trim }}" = "apk" ]; then
+          apk add --no-cache {{ packages }} >/dev/null && echo INSTALLED
+        else
+          (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends {{ packages }} >/dev/null) && echo INSTALLED
+        fi
+      register: install
+      changed_when: "'INSTALLED' in install.stdout and 'ALREADY_INSTALLED' not in install.stdout"
+      failed_when: "'INSTALLED' not in install.stdout"
+
+    - name: Verify netstat works (listening sockets)
+      ansible.builtin.raw: "netstat -tln | head -n 6"
+      register: netstat
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ pm.stdout | trim }}): {{ install.stdout | trim }} | {{ netstat.stdout_lines | select('search', 'LISTEN') | list | length }} listening socket(s)"

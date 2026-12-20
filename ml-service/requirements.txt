@@ -1,0 +1,8 @@
+scikit-surprise==1.1.5
+pandas
+numpy
+scipy
+scikit-learn
+joblib
+matplotlib
+Flask>=3.0,<4

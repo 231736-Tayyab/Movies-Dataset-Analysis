@@ -7,7 +7,7 @@
 [![Integration & E2E Gate](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/integration-e2e.yml)
 [![ML Service CI](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml/badge.svg)](https://github.com/231736-Tayyab/Movies-Dataset-Analysis/actions/workflows/ml-service-ci.yml)
 
-**Live deployment (AWS EC2):** http://13.211.208.240/ · API http://13.211.208.240:8080/api/health
+**Live deployment (AWS EC2):** http://3.26.171.187/ · API http://3.26.171.187:8080/api/health
 **Manuscript (IEEE):** [paper/Journal_Manuscript.pdf](paper/Journal_Manuscript.pdf)
 
 ## Repository layout
@@ -147,12 +147,12 @@ Green runs: see the [Actions tab](https://github.com/231736-Tayyab/Movies-Datase
 
 | Item | Value |
 | --- | --- |
-| **Live UI** | **http://13.211.208.240/** (DNS: http://ec2-13-211-208-240.ap-southeast-2.compute.amazonaws.com/) |
-| **PHP API** | http://13.211.208.240:8080/api/health |
+| **Live UI** | **http://3.26.171.187/** (instance is stopped between demos; the public IP changes on each start — check the EC2 console) (DNS: http://ec2-3-26-171-187.ap-southeast-2.compute.amazonaws.com/) |
+| **PHP API** | http://3.26.171.187:8080/api/health |
 | Instance | `i-0db8737c4c0185179` (`adaf-rec-devops`), **t3.micro** (2 vCPU, 1 GiB RAM + 4 GiB swap), 20 GiB gp3 |
 | OS / region | Ubuntu Server 24.04 LTS (amd64), Asia Pacific (Sydney) `ap-southeast-2b` |
 | Runtime | Docker Engine 29.10.2, Docker Compose v5.8.1 |
-| Access | SSH key pair `adaf-ec2` (ed25519, imported public key): `ssh -i ~/.ssh/adaf-ec2 ubuntu@13.211.208.240` |
+| Access | SSH key pair `adaf-ec2` (ed25519, imported public key): `ssh -i ~/.ssh/adaf-ec2 ubuntu@3.26.171.187` |
 | Security Group | `sg-067b14c00ae01a046` (`adaf-rec-sg`) |
 
 Security Group inbound rules (everything else denied; the ML service port 5000 is **not** exposed):
@@ -169,7 +169,7 @@ Provisioning ([deploy/provision-ec2.sh](deploy/provision-ec2.sh), run in AWS Clo
 Deployment metrics (measured): cloud-init boot → stack healthy in **215 s**; public response times `GET /` 0.48 s, `GET :8080/api/health` 0.43 s, `GET /api/catalog` 1.12 s (from Pakistan to Sydney); memory in use with all three containers ≈ 534 MiB of 909 MiB. The full E2E suite run against the public IP passed **22/22**:
 
 ```bash
-UI_URL=http://13.211.208.240 API_URL=http://13.211.208.240:8080 bash tests/e2e/e2e.sh
+UI_URL=http://3.26.171.187 API_URL=http://3.26.171.187:8080 bash tests/e2e/e2e.sh
 ```
 
 `docker compose ps` on EC2:
@@ -181,7 +181,7 @@ movielens-frontend      tayyab/movielens-frontend:1.0.0      Up              0.0
 movielens-ml-service    tayyab/movielens-ml-service:1.0.0    Up (healthy)    5000/tcp
 ```
 
-**Continuous deployment.** `integration-e2e.yml`'s `deploy` job (runs only after `e2e` passes, on `main`) SSHes in and redeploys. It activates once the repository secrets `EC2_HOST` (`13.211.208.240`), `EC2_USER` (`ubuntu`) and `EC2_SSH_KEY` (private key) are set; without them the job is a no-op.
+**Continuous deployment.** `integration-e2e.yml`'s `deploy` job (runs only after `e2e` passes, on `main`) SSHes in and redeploys. It activates once the repository secrets `EC2_HOST` (`3.26.171.187`), `EC2_USER` (`ubuntu`) and `EC2_SSH_KEY` (private key) are set; without them the job is a no-op.
 
 | Live UI on EC2 | EC2 instance | Security Group inbound rules |
 | --- | --- | --- |
